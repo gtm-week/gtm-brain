@@ -128,6 +128,22 @@
     ]
   },
   {
+    "id": "gtmb-offer",
+    "group": "mentor",
+    "role": "mentor",
+    "featured": false,
+    "title": "Define our offering",
+    "description": "Chris Pawlak's interview on the offer buyers receive, the alternatives they consider and what it costs to deliver.",
+    "example": "Create our offer from what we sell today and show me the draft.",
+    "promise": "Assess what buyers value, what they pay and where the evidence for your offer is thin.",
+    "produces": "A draft offering assessment with pricing and evidence gaps",
+    "reads": [
+      "strategy",
+      "icp",
+      "market"
+    ]
+  },
+  {
     "id": "gtmb-todo",
     "group": "daily",
     "role": "everyday",

@@ -58,6 +58,9 @@ what is waiting on me?
 open the dashboard
 ```
 
+To define what customers get, why they choose it and how you price it, type `/gtmb-offer`.
+Chris Pawlak's interview produces a draft you can review and keep.
+
 ## More
 
 - [Everyday use, the dashboard, updating](docs/GUIDE.md)

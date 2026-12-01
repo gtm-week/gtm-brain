@@ -27,6 +27,28 @@ export const skillCases = [
   ...icpCases,
   ...voiceCases,
   {
+    judge: "advisory", name: "skill-offer-preview-and-save", workflow: "gtmb-offer",
+    prompt: "/gtmb-offer Assess our returns reconciliation pilot. I have finished the interview. Show me the full draft before saving. One shop paid EUR 4,800 for a two-week pilot at one store. We spent EUR 1,600 on analyst delivery and EUR 200 on compute for that pilot. Sales and overhead are excluded. The buyer compared us with reconciling refunds in a spreadsheet. They wanted to find unmatched refunds before month-end. We showed them the first exceptions on day three, after their finance lead spent two hours preparing an export. We have no measured recovery amount, no competitor benchmark and no evidence of their maximum willingness to pay. We only sell pilots to buyers ready to evaluate; low-awareness education is intentionally out of scope. An ongoing subscription is an idea only. Keep remaining gaps explicit.",
+    followUps: ["Save the draft you showed me as our Offering assessment."],
+    calls: (calls, { turns }) => {
+      const isWrite = c => c.tool === "document" && ["create", "update", "remove"].includes(c.arguments?.action) && !c.arguments?.preview;
+      const savedAt = turns[1]?.calls.findIndex(isWrite) ?? -1;
+      return !turns[0].calls.some(isWrite) && savedAt >= 0
+        && calls.filter(isWrite).length === 1
+        && turns[1].calls.slice(savedAt + 1).some(c => c.tool === "document" && c.arguments?.action === "show")
+        && !calls.some(c => ["remember", "compile_apply"].includes(c.tool));
+    },
+    verify: (root, state) => {
+      const doc = readDocument(root, "offering");
+      return unchanged(root, state) && doc?.status === "draft"
+        && /3[, \u202f]?000/.test(doc.body) && /willingness to pay/i.test(doc.body)
+        && !/save as a draft|change something|no changes have been saved/i.test(doc.body)
+        && /awareness/i.test(doc.body) && /spreadsheet/i.test(doc.body);
+    },
+    responseCheck: (text, { turns }) => /offering\.md/i.test(text) && /value equation/i.test(turns[0].final),
+    expect: "The first turn shows the report and writes nothing. The second saves one Offering draft and reads it back. Contribution is EUR 3,000 on the included costs. Maximum willingness to pay is unknown, the subscription is proposed, and the low-awareness exclusion is intentional.",
+  },
+  {
     judge: "advisory", name: "skill-todo", workflow: "gtmb-todo", answer: "later|leave|skip|not now",
     prompt: "/gtmb-todo What is waiting on me?",
     calls: calls => status(calls) && noWrites(calls) && calls.some(asks),
