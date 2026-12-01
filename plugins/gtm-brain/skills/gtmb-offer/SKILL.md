@@ -11,9 +11,7 @@ metadata:
 
 # GTM Brain: Define Offering
 
-Adapted from Chris Pawlak's standalone Define Offering skill. Use the
-[interview guide](references/method.md) for the questions, the
-[report structure](references/report-template.md) when drafting, and the shared
+Adapted from Chris Pawlak's standalone Define Offering skill. Follow the shared
 [mentor rules](../gtmb-use-brain/references/mentor-rules.md) for the conversation.
 Work in English. Keep the person's own terms and attribute quotes to their sources.
 
@@ -36,32 +34,22 @@ material before the interview. Keep fictional examples out of company evidence.
 
 ## 2. Interview from what exists today
 
-Open with what the buyer gets, who buys it, why they choose it and how delivery and price work.
-Name what the sources already establish and ask the first missing question in ordinary chat.
-With several offerings, map the portfolio briefly and focus on the one that matters now.
-For an idea-stage business, label the offer proposed throughout.
+Read [Pawlak's interview guide](references/method.md) when starting the interview. Use its
+13 areas as a coverage map. Start with what the company offers today and reuse what the
+sources already establish. With several offerings, agree which one to explore. For an
+idea-stage business, label the offer proposed throughout.
 
-Follow the 13 areas in the interview guide in order, skipping what is already answered. Ask
-one focused, open question per turn. Accept ranges, skips and uncertainty. Distinguish what
-is sold and delivered, what has been tested and what someone would like to try. Keep buyer
-reports, observed results and hypotheses attributable. Use supplied dated sources for current
-public claims. If a material comparison needs a live check, look it up when requested or
-leave it open. Missing competitor evidence cannot
-establish a unique selling point. A market map alone cannot establish a chosen position.
+Follow the person's answers. Ask one open question in chat about the most consequential
+missing detail. Skip covered ground and accept ranges, skips and uncertainty. Use supplied
+dated sources for comparisons. If a claim needs a live check, look it up when requested or
+leave it open.
 
 ## 3. Assess the offer and show the draft
 
-When covered, or when the person wants to stop, synthesize all ten sections of the report
-structure. Keep its positioning matrix, two-by-two Value Equation, value stick and pricing
-tables. Assess the strength of the evidence for each Value Equation component as Supported,
-Partly supported or Unknown. Explain separately whether it helps the buyer. A well-documented
-long delay can still lose a sale.
-
-Compare willingness to pay, price and included delivery costs for the same scope, currency,
-unit and period. An invoice establishes what was paid. Maximum willingness to pay may still
-be unknown. Separate charging units, packages and billing frequency. If improvements emerged,
-keep them in Options to validate with their source. Prioritize the gap that could change the
-decision. Preserve existing evidence and handwritten sections unless corrected or superseded.
+When the interview is covered or the person wants to stop, read and apply
+[Pawlak's report template](references/report-template.md). Draft its ten sections from the
+evidence, leaving gaps visible. On revision, keep earlier evidence and handwritten sections
+unless corrected or superseded.
 
 Show the working synthesis in chat, including the draft's opening lines, material change and
 most important unknown. Name the destination and say if an approved assessment would become

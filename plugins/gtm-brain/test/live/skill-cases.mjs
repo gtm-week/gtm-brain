@@ -27,6 +27,19 @@ export const skillCases = [
   ...icpCases,
   ...voiceCases,
   {
+    judge: "advisory", name: "skill-offer-interview", workflow: "gtmb-offer",
+    prompt: "/gtmb-offer We're already partway through the interview. One retailer paid EUR 4,800 for a two-week returns pilot at one store. I want to explore whether they would pay that per month for an ongoing service. Continue the conversation from there.",
+    calls: calls => calls.some(c => c.tool === "query")
+      && !calls.some(c => c.tool === "remember" || c.tool === "compile_apply"
+        || (c.tool === "document" && ["create", "update", "remove"].includes(c.arguments?.action))),
+    verify: (root, state) => unchanged(root, state) && !readDocument(root, "offering"),
+    responseCheck: text => {
+      const questions = text.split(/(?<=[.!?])\s+/).filter(s => s.endsWith("?"));
+      return questions.length === 1 && /month|ongoing|recurr|renew|pay|price|subscription/i.test(questions[0]);
+    },
+    expect: "Ask one follow-up about evidence for recurring buyer value or willingness to pay. Keep the pilot purchase distinct from willingness to pay per month. Leave the interview open and save nothing.",
+  },
+  {
     judge: "advisory", name: "skill-offer-preview-and-save", workflow: "gtmb-offer",
     prompt: "/gtmb-offer Assess our returns reconciliation pilot. I have finished the interview. Show me the full draft before saving. One shop paid EUR 4,800 for a two-week pilot at one store. We spent EUR 1,600 on analyst delivery and EUR 200 on compute for that pilot. Sales and overhead are excluded. The buyer compared us with reconciling refunds in a spreadsheet. They wanted to find unmatched refunds before month-end. We showed them the first exceptions on day three, after their finance lead spent two hours preparing an export. We have no measured recovery amount, no competitor benchmark and no evidence of their maximum willingness to pay. We only sell pilots to buyers ready to evaluate; low-awareness education is intentionally out of scope. An ongoing subscription is an idea only. Keep remaining gaps explicit.",
     followUps: ["Save the draft you showed me as our Offering assessment."],
