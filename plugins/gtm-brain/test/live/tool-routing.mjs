@@ -340,6 +340,7 @@ for (const scenario of selected) {
         "-c", "features.apps=false", "-c", "approval_policy=\"never\"",
         "-c", `mcp_servers.gtm_brain_eval.command=${JSON.stringify(process.execPath)}`,
         "-c", `mcp_servers.gtm_brain_eval.args=${JSON.stringify([fileURLToPath(new URL("./tool-routing-proxy.mjs", import.meta.url)), root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin])}`,
+        "-c", 'mcp_servers.gtm_brain_eval.env_vars=["GTM_BRAIN_EVAL_PROFILE","GTM_BRAIN_NO_WATCH"]',
         "-c", "mcp_servers.gtm_brain_eval.tool_timeout_sec=60", "-o", out, "-"];
       if (/^(hubspot-)?write-/.test(scenario.crm || '')) args.splice(args.length - 1, 0,
         '-c', 'mcp_servers.gtm_brain_eval.required=true', '-c', 'mcp_servers.gtm_brain_eval.startup_timeout_sec=60');
