@@ -27,11 +27,11 @@ test('plain requests reach it, and it leaves setup to gtmb-zynt-setup', () => {
   assert.match(front, /Not setting ZYNT up \(gtmb-zynt-setup\)/);
 });
 
-test('any ZYNT connection works; without one it gives the site guide and changes nothing', () => {
+test('any ZYNT connection works; without one it offers the setup skill and changes nothing', () => {
   assert.match(skill, /The tool names decide, not where they came from\./);
-  assert.match(skill, /https:\/\/getzynt\.com\/agent-setup\.md/);
-  assert.match(skill, /Do not change the person's settings or config\s+yourself, and never ask for or use a ZYNT key\./);
-  assert.doesNotMatch(skill, /codex plugin add|codex mcp add/, 'connecting is the setup skill and the site guide');
+  assert.match(skill, /offer to connect it with\s+the ZYNT setup \(gtmb-zynt-setup/);
+  assert.match(skill, /Do not change the person's settings or\s+config\s+yourself, and never ask for or use a ZYNT key\./);
+  assert.doesNotMatch(skill, /codex plugin add|codex mcp add/, 'connecting belongs to the setup skill');
 });
 
 test('news and signals stay two things, in the workshop words', () => {
