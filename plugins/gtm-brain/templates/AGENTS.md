@@ -23,11 +23,12 @@ These come first; the sections below detail them as core 1 to 6 and never overri
 
 ## Start of a chat
 
-Read this file every session, then `brain/admin.md`, which is always loaded. The chat's first
+For work that needs no company knowledge, use the information in the request and leave the brain alone.
+For company work, read this file and `brain/admin.md`, which is always loaded. The chat's first
 GTM Brain call, whatever it is, returns this chat's opening lines with its result (core 3): which
 brain and person, loaded contexts, the health line, questions waiting for an answer, documents,
 approved photos and logos, the rows of `RULES.md` and the projects in `projects/`. Follow them.
-Make that first call the one the request needs: `query` with a search for a question, `remember`
+Make that first call the one the request needs: `query` with a search for a question about the company, `remember`
 for a save. Where the tools are called from code (Codex's `exec`), these calls are complete as
 written, with `brain` = this folder's absolute path, so call one at once, with no lookup in
 `ALL_TOOLS` first:
@@ -93,7 +94,7 @@ folder at the brain root. A playbook is a workflow (gtmb-workflow).
 
 0. **Answer the request without waiting for dashboard maintenance.** Never open or render the
    dashboard before an ordinary answer; `open_dashboard` when the person asks (dashboard page).
-1. **A question searches first.** `query` with object memories and `search` = the person's words
+1. **A question about company knowledge searches first.** `query` with object memories and `search` = the person's words
    reads the whole brain, loaded or not; answer from the hits with context and date. No context or
    topic load is needed to answer. Company work that writes gets a context, picked proactively:
    the one named, the one loaded, or the one whose purpose fits (contexts page). Create a context

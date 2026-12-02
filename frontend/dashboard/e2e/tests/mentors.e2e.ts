@@ -10,7 +10,7 @@ import { fixture } from './fixture.ts';
 
 // The five base documents setup writes, each with the mentor that fills it.
 const FILLS: Record<string, string> = { 'gtmb-strategy': 'Strategy', 'gtmb-icp': 'Ideal customer profile', 'gtmb-market': 'Market', 'gtmb-voice': 'Tone of voice', 'gtmb-design-system': 'Design system' };
-const PRODUCES = ['gtmb-market-research', 'gtmb-unit-economics', 'gtmb-deepdive', 'gtmb-build-landing-page'];
+const PRODUCES = ['gtmb-market-research', 'gtmb-unit-economics', 'gtmb-deepdive', 'gtmb-build-landing-page', 'gtmb-offer'];
 
 test('Overview: Housekeeping, Coming up, then Foundations, with the rules, the schema and the base documents counted from the brain', async ({ app, browser }) => {
   const f = fixture(app.baseUrl);
@@ -64,7 +64,7 @@ test('Skills: search filters as you type, chips count the cards they show, mento
   await screen.getByRole('tablist', 'Workflows or skills').getByRole('tab', /^Skills/).tap();
   const cards = browser.locator('#skill-results article.sk-card'), all = Object.keys(FILLS).length + PRODUCES.length;
   // mentors first, in the order the catalogue gives
-  expect(await browser.evaluate(() => [...document.querySelectorAll('#skill-results article.sk-card')].slice(0, 9).map(a => a.getAttribute('data-skill-cat')))).toEqual(Array(all).fill('mentor'));
+  expect(await browser.evaluate((count: number) => [...document.querySelectorAll('#skill-results article.sk-card')].slice(0, count).map(a => a.getAttribute('data-skill-cat')), all)).toEqual(Array(all).fill('mentor'));
   await expect(browser.locator('#skill-groups button').nth(1)).toHaveText(/^mentors\s*\d+$/i);
   // each base-document mentor: the document and its state, the right label, the prepared chat
   for (const [id, title] of Object.entries(FILLS)) {

@@ -30,7 +30,8 @@ test('a pasted ZYNT prompt reaches the skill: its first line is a trigger', () =
 
 test('the key path is gone: a pasted key is never used or kept', () => {
   assert.match(skill, /\*\*The person pasted a ZYNT key\*\*: do not use it, and do not repeat it\./);
-  assert.doesNotMatch(skill, /agent-setup\.md|mark_tool/);
+  assert.doesNotMatch(skill, /agent-setup\.md/);
+  assert.match(skill, /after ZYNT's first real read, call `mark_tool` ZYNT `ok`/);
   assert.match(skill, /Never put a ZYNT key in a header and never use curl: the tools are the only way\./);
 });
 

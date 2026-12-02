@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTM Brain: Define Offering"
+  short_description: "Assess buyer value, positioning, delivery and pricing"
+  default_prompt: "Use $gtmb-offer to define our offering from what we sell today and show me the draft."

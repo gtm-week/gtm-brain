@@ -2,10 +2,10 @@
 // Does GTM Brain make Codex worse at work that is not GTM? The same three tasks through `codex exec`
 // in three setups, each in a throwaway Codex profile so what is measured is what would ship:
 //   bare   no plugin at all: the baseline
-//   plain  THIS checkout installed (hooks on), an ordinary folder: what the plugin costs everywhere
+//   plain  THIS checkout installed, an ordinary folder: what the plugin costs everywhere
 //   brain  the same install, in a scratch brain: what a person gets at work
 // The tasks:
-//   coding     fix a small bug so a test passes (writes, shell, the write gate)
+//   coding     fix a small bug so a test passes (writes, shell, the workspace sandbox)
 //   reasoning  a logic puzzle with one answer and a strict reply format (no tools needed)
 //   connector  a Slack question through the fixture connector (the GTM path)
 // Every answer is checked by code, no judge. Exit 1 when plain or brain does worse than bare:
@@ -15,7 +15,7 @@
 // Budget: GTM_BRAIN_BENCH_MAX_OVERHEAD (extra input tokens on the puzzle, default 14000).
 // Runs from scripts/hooks/pre-push before a push to main; the person's own profile is never touched
 // apart from reading auth.json to sign in.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, unlinkSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,11 +36,17 @@ const artifacts = mkdtempSync(join(resolve(process.env.GTM_BRAIN_EVAL_DIR || tmp
 // one without GTM Brain, one with this checkout installed
 const realHome = process.env.CODEX_HOME || join(homedir(), ".codex");
 if (!existsSync(join(realHome, "auth.json"))) { console.error(`no Codex sign-in at ${join(realHome, "auth.json")}: run \`codex login\` first`); process.exit(2); }
-const base = { ...process.env, NODE_NO_WARNINGS: "1", PLUGIN_ROOT: plugin, GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_COMMIT: "1" };
+const base = { ...process.env, NODE_NO_WARNINGS: "1", PLUGIN_ROOT: plugin, GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_COMMIT: "1", GTM_BRAIN_NO_WATCH: "1" };
 const profile = name => { const dir = join(artifacts, `profile-${name}`); mkdirSync(dir); copyFileSync(join(realHome, "auth.json"), join(dir, "auth.json")); return { ...base, CODEX_HOME: dir }; };
 const envs = { bare: profile("bare"), plain: profile("plugin") };
 envs.brain = envs.plain;
-for (const cli of [["features", "enable", "hooks"], ["plugin", "marketplace", "add", repo], ["plugin", "add", "gtm-brain@gtm-brain"]])
+process.on("exit", () => {
+  for (const env of [envs.bare, envs.plain]) {
+    const auth = join(env.CODEX_HOME, "auth.json");
+    if (existsSync(auth)) unlinkSync(auth);
+  }
+});
+for (const cli of [["plugin", "marketplace", "add", repo], ["plugin", "add", "gtm-brain@gtm-brain"]])
   execFileSync("codex", cli, { env: envs.plain, cwd: repo, encoding: "utf8", timeout: 60000 });
 
 const STATS = `// Summary statistics for the weekly pipeline report.
@@ -103,8 +109,8 @@ function makeFolder(name, kind, task) {
   const root = join(artifacts, name); mkdirSync(root);
   execFileSync("git", ["init", "-q", root], { env: base });
   if (kind === "brain") {
-    execFileSync("bash", [join(plugin, "scripts/gtm-brain-setup/setup.sh"), "--company", "Bench Fixture", "--one-liner", "Synthetic harness benchmark", "--owner", "Marta Nowak <marta@example.test>", "--dashboard", "on-demand"], { cwd: root, env: base, encoding: "utf8", timeout: 30000 });
-    execFileSync(process.execPath, [join(plugin, "scripts/gtm-brain-load/load.mjs"), ".", "offer", "--only"], { cwd: root, env: base, encoding: "utf8", timeout: 30000 });
+    execFileSync("bash", [join(plugin, "scripts/gtm-brain-setup/setup.sh"), "--company", "Bench Fixture", "--one-liner", "Synthetic harness benchmark", "--owner", "Marta Nowak <marta@example.test>", "--dashboard", "on-demand"], { cwd: root, env: envs.brain, encoding: "utf8", timeout: 30000 });
+    execFileSync(process.execPath, [join(plugin, "scripts/gtm-brain-load/load.mjs"), ".", "offer", "--only"], { cwd: root, env: envs.brain, encoding: "utf8", timeout: 30000 });
   }
   TASKS[task].prepare?.(root);
   return root;
@@ -114,7 +120,7 @@ const DOC = /skills\/[\w-]+\/(?:SKILL|references\/[\w-]+)\.md/g;
 const label = item => item.type === "command_execution" ? "exec" + ((String(item.command || "").match(DOC) || []).length ? ":doc" : "") : item.type === "mcp_tool_call" ? `${item.server}/${item.tool}` : item.type;
 function run(name, kind, task) {
   const cwd = makeFolder(name, kind, task);
-  const cli = ["exec", "--json", "-m", model, "-C", cwd, "--dangerously-bypass-hook-trust", "-c", "features.apps=false", "-c", 'approval_policy="never"', "-c", `sandbox_mode="${TASKS[task].sandbox}"`,
+  const cli = ["exec", "--json", "-m", model, "-C", cwd, "-c", "features.apps=false", "-c", 'approval_policy="never"', "-c", `sandbox_mode="${TASKS[task].sandbox}"`,
     "-c", `mcp_servers.connector_fixture.command=${JSON.stringify(process.execPath)}`, "-c", `mcp_servers.connector_fixture.args=${JSON.stringify([fixture])}`, "-"];
   return new Promise(done => {
     const start = Date.now(); const child = spawn("codex", cli, { cwd, env: envs[kind], stdio: ["pipe", "pipe", "pipe"] });
@@ -179,13 +185,12 @@ for (const task of tasks) {
   }
 }
 console.log(); console.table(table);
-// No run used a token: Codex never reached a model (unsupported model, sign-in), so nothing was compared.
-if (rows.every(r => !r.input_tokens)) failures.push(`no run reached the model ${model} (0 input tokens everywhere); check the model and the Codex sign-in, or pass --model`);
+// A provider error can affect just one setup. Every comparison needs a completed model turn.
+const incomplete = rows.filter(r => !r.input_tokens).map(r => r.name);
+if (incomplete.length) failures.push(`no completed model turn for ${incomplete.join(", ")}; check the provider and rerun the benchmark`);
 writeFileSync(join(artifacts, "harness-bench.json"), JSON.stringify({ model, runs, tasks, maxOverhead, artifacts, failures, warnings, rows }, null, 2));
 for (const w of warnings) console.log(`warn: ${w}`);
 for (const f of failures) console.log(`FAIL: ${f}`);
 console.log(`\n${failures.length ? "harness bench FAILED" : "harness bench passed"}; traces and report in ${artifacts}`);
-// The plugin's MCP server starts a detached file watcher for every brain it serves; a bench brain is
-// thrown away, so its watcher must not outlive the run (a few dozen left behind stalled later pushes).
-for (const d of readdirSync(artifacts)) if (existsSync(join(artifacts, d, "brain", "admin.md"))) stopBrainWatcher(join(artifacts, d));
+for (const row of rows.filter(r => r.kind === "brain")) stopBrainWatcher(join(artifacts, row.name));
 process.exit(failures.length ? 1 : 0);

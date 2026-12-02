@@ -1,6 +1,6 @@
 # The shipped skills
 
-Thirty skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
+Thirty-one skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
 opened in the brain's folder: type its command, `/gtmb-<name>`, or say the sentence beside it.
 For the difference from a workflow, your own skill and an interaction see
 [How GTM Brain works: Skills, projects and interactions](HOW-IT-WORKS.md#skills-projects-and-interactions).
@@ -40,7 +40,7 @@ The two that decide what the brain keeps, what it asks and where files go. Start
 A mentor is a skill that coaches you through one piece of GTM work. It reads what the brain
 already holds, so its questions and its draft are about your company and your customers, not a
 template. The first five fill a base document in `configuration/about-us/`, which Codex reads
-in full before every email, plan and page; the other four produce work from those documents.
+in full before every email, plan and page; the other five produce work from those documents.
 
 | Command | Use it for | Or say | Brain file |
 | --- | --- | --- | --- |
@@ -53,6 +53,7 @@ in full before every email, plan and page; the other four produce work from thos
 | `/gtmb-unit-economics` | Compare CAC, LTV, payback and retention with explicit inputs and gaps; ends in PUSH, FIX, STOP or MEASURE. | "can we spend more on growth" | reads strategy and your pricing, spend and churn notes; saves a decision note |
 | `/gtmb-deepdive` | A one-page sourced brief on an account, person, deal or topic: where things stand, who is involved, what is open. | "brief me on Acme Retail", "prepare me for the call with Anna Lind" | reads the entity, its notes and your tools; saves nothing unasked |
 | `/gtmb-build-landing-page` | Build a campaign page on the shared website; stops at a local preview. | "build a landing page for our event" | reads strategy, ICP, voice and design system; writes in `projects/website` |
+| `/gtmb-offer` | Define what buyers get, why they choose it and how delivery and pricing work, using Chris Pawlak's interview. | "create our offer" | reads strategy, ICP and market evidence; creates or revises one draft offering assessment |
 
 ## Everyday
 

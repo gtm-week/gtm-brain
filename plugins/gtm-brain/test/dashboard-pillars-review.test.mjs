@@ -170,7 +170,8 @@ test("dashboard server: a server an older plugin started is replaced, so Open fi
   } finally { try { process.kill(older.pid); } catch {} }
 });
 
-test("Workflows and Entities on a brain with runs, its own skill and a customer: current step and due date, ended and orphan runs, relation to us", async () => {
+test("Workflows and Entities on a brain with runs, its own skill and a customer: current step and due date, ended and orphan runs, relation to us", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-12T12:00:00Z") });
   const b = mkdtempSync(join(tmpdir(), "gtm-brain-pillars-runs-"));
   try {
     execFileSync("git", ["init", "-q", b]); execFileSync("git", ["-C", b, "config", "commit.gpgsign", "false"]);

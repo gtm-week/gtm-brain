@@ -29,6 +29,7 @@ waits on them, one item at a time), `gtmb-sync` (what came in through the tools)
 that fills `strategy.md`), `gtmb-unit-economics` (PUSH, FIX, STOP or MEASURE for growth
 spend), `gtmb-market-research` (sourced research on a market, as one report),
 `gtmb-icp` (Chris Pawlak's interview; it keeps the ICP in `icp.md`),
+`gtmb-offer` (Chris Pawlak's offering and pricing interview, kept as one draft assessment),
 `gtmb-project` (a working folder; offered only when the opening lines say the folder is not
 linked, never run without a yes), `gtmb-start` (setup and handoffs), `gtmb-configure`
 (workplace changes, tools, plugin updates and this brain's rules; offer a newer GTM Brain once

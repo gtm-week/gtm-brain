@@ -29,6 +29,8 @@ The steps below are for a document written from material, where a draft needs co
 A request to define or rework an ICP with nothing written yet belongs to
 [Define ICP](../../gtmb-icp/SKILL.md), which interviews first and then keeps the draft.
 An ICP the person already wrote is added here like any other document.
+For a new assessment of what the company offers, use [Define Offering](../../gtmb-offer/SKILL.md).
+An offering assessment already written can be adopted here without an interview.
 
 1. A file the person already wrote: a path in the chat, or "add strategy.md as a document".
    Pass it as `file`; nothing is retyped. A Markdown already at the brain root is adopted where

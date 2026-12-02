@@ -33,6 +33,7 @@ do not establish business status.
   numbers: `gtmb-unit-economics`; a market, segment or competitors to assess:
   `gtmb-market-research`; the person wants to define or rework who to target, with no
   ICP written to save ("define our ICP", "who is our ideal customer"): `gtmb-icp`;
+  defining the company's own offer, the value buyers get and how it is priced: `gtmb-offer`;
   the first chat of the day, or "what came in": `gtmb-sync`; the same multi-step work done
   twice: `gtmb-skill`; copy, a design or outreach with no document covering it, or only a
   `[not filled]` starter: filling that starter (`voice.md`, `design-system.md`, `strategy.md`,

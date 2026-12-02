@@ -97,9 +97,10 @@ test('a run that compiles nothing is blocked, not retried, and new notes wait ou
  assert.equal(lib.compileGaveUp(root),true,'the dashboard says the summaries are stuck');
 });
 
-test('the MCP server receives GTM_BRAIN_RUN, or a scheduled run never sees the compile tools',()=>{
+test('the MCP server receives the active profile and scheduled run identity',()=>{
  const mcp=JSON.parse(readFileSync(join(P,'.mcp.json'),'utf8'));
  assert.ok(mcp.mcpServers.gtm_brain.env_vars.includes('GTM_BRAIN_RUN'),'Codex passes only listed variables to an MCP server');
+ assert.ok(mcp.mcpServers.gtm_brain.env_vars.includes('CODEX_HOME'),'each Codex profile keeps its own brain registry');
 });
 
 test('notes are batched: a worker started by hand waits until no note has been saved for the delay, then compiles them in one run (2026-10-01)',async()=>{
