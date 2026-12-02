@@ -41,7 +41,7 @@ test('looking around writes nothing, and every link stays in the page, a file, C
       const name = (el: Element) => ((el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.textContent || '').trim());
       for (const el of document.querySelectorAll('a[href]')) {
         const href = el.getAttribute('href') || '';
-        if (shown(el) && !/^(#|\/file\?path=|\/assets\/|\/entity\?|codex:\/\/threads\/new\?|https?:|mailto:)/.test(href)) out.push(`link to ${href.slice(0, 60)}`);
+        if (shown(el) && !/^(#|\/file\?path=|\/assets\/|\/entity\?|codex:\/\/threads\/new\?|claude-cli:\/\/open\?|https?:|mailto:)/.test(href)) out.push(`link to ${href.slice(0, 60)}`);
       }
       return out;
     }, ACTION.source);

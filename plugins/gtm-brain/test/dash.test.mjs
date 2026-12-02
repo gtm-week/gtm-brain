@@ -108,6 +108,7 @@ test("the server serves the viewer, rejects all writes, and never launches Codex
   for(const text of commands){const r=await fetch(url+"act",{method:"POST",body:JSON.stringify({text})});assert.equal(r.status,405,text)}
   for(const method of ["PUT","PATCH","DELETE"])assert.equal((await fetch(url+"data.json",{method})).status,405);
   for(const path of ["session","jobs","../brain/admin.md"])assert.equal((await fetch(url+path)).status,404);
+  const missAsset=await fetch(url+"assets/icp/m_000000");assert.equal(missAsset.status,404);assert.doesNotMatch((await missAsset.json()).note,/Codex/);
   assert.deepEqual(lib.readMemories(root,"icp"),before);
   assert.doesNotMatch(existsSync(calls)?readFileSync(calls,"utf8"):"",/^dashboard exec /m);
   const rebound=await new Promise(res=>request(url+"data.json",{headers:{host:"evil.example:80"}},r=>res(r.statusCode)).end());assert.equal(rebound,403);

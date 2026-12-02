@@ -17,6 +17,7 @@ import { hasMemoryIndex, openDatabase } from '../../lib/memory-index-store.mjs';
 import { readJSON, writeJSON, renderQueue } from '../../lib/dashboard-refresh.mjs';
 import { randomUUID } from 'node:crypto';
 import { workDir, workName } from '../../lib/brain-paths.mjs';
+import { host } from '../../lib/host.mjs';
 const lib = await import(new URL("../../lib/brain.mjs", import.meta.url));
 const root = resolve(process.argv[2] || ".");
 const admin = lib.readAdmin(root); if (!admin) { console.error("no brain here"); process.exit(1); }
@@ -82,12 +83,14 @@ const newerVersion = (a, b) => { if (!a || !b) return false; const pa = String(a
 if (plugin && plugin.installed !== running) plugin = newerVersion(plugin.latest, running) ? { ...plugin, installed: running, status: "newer" } : { installed: running, latest: null, status: "unchecked", checkedAt: null };
 // the folders linked to this brain as projects: each with its own loaded set, the notes tagged with it, and whether its pointer still stands
 const projects = lib.readProjects(root).map(p => { const mine = all.filter(m => m.tags.includes(`project:${p.slug}`)); return { slug: p.slug, title: p.title, path: p.path, contexts: p.contexts, loaded: lib.readLoaded(root, p.slug), notes: snapshot?.projects[p.slug]?.notes ?? mine.length, lastNote: snapshot?.projects[p.slug]?.lastNote ?? mine[0]?.at ?? null, pointer: lib.projectPointerStatus(root, p) === "ok", pointerStatus: lib.projectPointerStatus(root, p) }; });
-const data = { manualEdits: lib.manualCoverChanges(root), name: basename(root), brain: root, generatedAt: new Date().toISOString(), plugin: plugin ? { installed: plugin.installed, latest: plugin.latest, status: plugin.status, checkedAt: plugin.checkedAt } : null, tools: toolRows, merges, compile: { mode: compileMode, ...(compileState || {}), gaveUp }, proposal, interaction, onboarding: lib.readOnboarding(root), dash: dash ? dash.url : null, chat: session ? { id: session.session_id, at: session.at } : null, unsaved: lib.unsavedChanges(root), activity: lib.readActivity(root, 12), admin: { company: admin.company, owner: admin.owner, team: admin.team || [], tools: admin.tools || [], dashboard: admin.dashboard === "on-demand" ? "on-demand" : "always", compile: compileMode, body: admin.body }, loaded, projects, contexts, names, questions: all.filter(m => m.kind === "question" && m.tags.includes("brain-question")), decisions: all.filter(m => m.kind === "decision"), actions: all.filter(m => m.kind === "action"), recent: all };
-// Codex threads on the page: each codex: source and the summary run's thread, resolved once (link, name, project)
+const activeHost = host();
+const data = { manualEdits: lib.manualCoverChanges(root), name: basename(root), brain: root, host: activeHost.id, generatedAt: new Date().toISOString(), plugin: plugin ? { installed: plugin.installed, latest: plugin.latest, status: plugin.status, checkedAt: plugin.checkedAt } : null, tools: toolRows, merges, compile: { mode: compileMode, ...(compileState || {}), gaveUp }, proposal, interaction, onboarding: lib.readOnboarding(root), dash: dash ? dash.url : null, chat: session ? { id: session.session_id, at: session.at } : null, unsaved: lib.unsavedChanges(root), activity: lib.readActivity(root, 12), admin: { company: admin.company, owner: admin.owner, team: admin.team || [], tools: admin.tools || [], dashboard: admin.dashboard === "on-demand" ? "on-demand" : "always", compile: compileMode, body: admin.body }, loaded, projects, contexts, names, questions: all.filter(m => m.kind === "question" && m.tags.includes("brain-question")), decisions: all.filter(m => m.kind === "decision"), actions: all.filter(m => m.kind === "action"), recent: all };
+// Codex threads on the page: each codex: source and Codex summary run thread, resolved once (link, name, project)
 if (snapshot) Object.assign(data, { questions: snapshot.questions, decisions: snapshot.decisions, actions: snapshot.actions, recent: snapshot.recent, citations: snapshot.citations, totals: snapshot.totals, listHistory: snapshot.listHistory });
 for (const m of [...data.questions, ...data.decisions, ...data.actions, ...data.recent]) m.contextTitle = contexts.find(c => c.slug === m.context)?.label;
+const compileThread = activeHost.compileThreadId(compileState);
 const threads = {};
-for (const id of new Set([...all.flatMap(m => m.source.filter(s => s.kind === "codex").map(s => s.ref)), ...(compileState && compileState.thread ? [compileState.thread] : [])])) { const t = lib.resolveThread(id, root); if (t) threads[id] = t; }
+for (const id of new Set([...all.flatMap(m => m.source.filter(s => s.kind === "codex").map(s => s.ref)), ...(compileThread ? [compileThread] : [])])) { const t = lib.resolveThread(id, root); if (t) threads[id] = t; }
 data.threads = threads;
 const outDir = join(workDir(root), "home"); mkdirSync(outDir, { recursive: true });
 data.skills = skillCatalog(undefined, root);

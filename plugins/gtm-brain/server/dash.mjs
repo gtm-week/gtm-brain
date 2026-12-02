@@ -252,7 +252,7 @@ function serve() {
           'content-disposition': `${mime ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(path.split('/').pop()).replace(/'/g, '%27')}` });
         if (req.method === 'HEAD') { closeSync(fd); fd = undefined; res.end(); }
         else { const stream = createReadStream(path, { fd, autoClose: true }); fd = undefined; stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res); }
-      } catch { if (fd !== undefined) closeSync(fd); return json(res, 404, { ok: false, note: 'Attachment unavailable. Locate the file or repair its project connection in Codex.' }); }
+      } catch { if (fd !== undefined) closeSync(fd); return json(res, 404, { ok: false, note: 'Attachment unavailable. Locate the file or repair its project connection.' }); }
       return;
     }
     let file = normalize(url.pathname === "/" ? "/index.html" : url.pathname).replace(/^(\.\.[/\\])+/, "");

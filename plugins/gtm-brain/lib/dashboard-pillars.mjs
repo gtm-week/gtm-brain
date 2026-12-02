@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { statSync, readFileSync, lstatSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import * as lib from "./brain.mjs";
+import { host } from "./host.mjs";
 import { listDocuments, STARTERS, PAGE_DOCS, documentPage, isStarterPage } from "./documents.mjs";
 import { readSchema, brainKinds, fieldsFor, US } from "./schema.mjs";
 import { ruleFindings } from "./rules-check.mjs";
@@ -75,12 +76,13 @@ function configuration(root, admin, { documents, commits, findings, tools, plugi
   const rows = docs.map(d => ({ slug: d.slug, title: d.title, path: d.path, state: state(d), applies_to: d.applies_to, gist: d.filled ? documentGist(d) : "", changed: changedAt(root, d.path, commits, d.updated), by: d.by, changed_by: changedBy(d.path, commits), base: !!d.base, starter: STARTERS.includes(d.slug) }));
   // The design system is a page as well as a text (design-system.html beside the Markdown): its row says when the
   // page is missing or still the shipped starter, with the message for Codex that makes it.
+  const { designPageAction } = host().texts;
   for (const r of rows) {
     const d = PAGE_DOCS.includes(r.slug) && docs.find(x => x.path === r.path); if (!d) continue;
     const at = documentPage(root, d); let starter = false;
     if (at.exists) { try { starter = isStarterPage(readFileSync(join(root, at.path), "utf8")); } catch {} }
-    r.page = !at.exists ? { path: null, state: "none", label: "No page yet", action: "Make the page with Codex", ask: `Make our ${r.title} page: write ${at.path} from our website and brand files, beside ${r.path}, show it to me, and bring ${r.path} in step with it.` }
-      : starter ? { path: at.path, state: "starter", label: "Page not filled in yet", action: "Fill it in with Codex", ask: `Fill in our ${r.title.toLowerCase()}: write the page ${at.path} from our website and brand files, show it to me, and bring ${r.path} in step with it.` }
+    r.page = !at.exists ? { path: null, state: "none", label: "No page yet", action: designPageAction("none"), ask: `Make our ${r.title} page: write ${at.path} from our website and brand files, beside ${r.path}, show it to me, and bring ${r.path} in step with it.` }
+      : starter ? { path: at.path, state: "starter", label: "Page not filled in yet", action: designPageAction("starter"), ask: `Fill in our ${r.title.toLowerCase()}: write the page ${at.path} from our website and brand files, show it to me, and bring ${r.path} in step with it.` }
       : { path: at.path, state: "written", label: "", action: "", ask: "" };
   }
   // A base document nobody has made yet is a row too: the team sees what is missing.

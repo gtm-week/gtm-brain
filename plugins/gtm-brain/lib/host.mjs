@@ -327,6 +327,15 @@ const ADAPTERS = {
     },
     // The Codex app always has its own runner: unchanged from before hosts existed.
     compiles: () => ADAPTERS.codex.compile.available(),
+    compileThreadId(state) {
+      const raw = typeof state === "string" ? state : state?.thread;
+      const id = String(raw || "").trim();
+      if (!id) return null;
+      if (state && typeof state === "object" && state.host && state.host !== "codex") return null;
+      if (/^(?:claude|agy|antigravity)(?::|\s+--resume\s+)/i.test(id)) return null;
+      const clean = id.replace(/^codex:/i, "");
+      return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(clean) ? clean : null;
+    },
     newChatLink: (path, prompt) => `codex://threads/new?path=${encodeURIComponent(path)}&prompt=${encodeURIComponent(prompt)}`,
     updateCheck: () => onPath("codex"),
     // A rollout file per thread, sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl, whose first line names its cwd.
@@ -506,6 +515,7 @@ const ADAPTERS = {
       // The plugin was updated while this chat was open: the host replaced this version's folder, so this server has no scripts left to run.
       pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: quit and reopen Codex, start a new chat in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
       updateOffer: (installed, latest) => `GTM Brain UPDATE available: ${latest} (installed ${installed}). Offer once, in one line, in these words: "You are on ${installed}, GTM Brain ${latest} is available. Say: update GTM Brain. When it finishes, quit and reopen Codex, then start a new chat in this folder." Add that line to your first reply, at its end, even when the reply resumes onboarding or answers a request. Never run it without a yes (skill gtmb-configure). If the update says Codex's copy is behind GitHub, the fix is git's own GitHub sign-in: gh auth login, then gh auth setup-git.`,
+      designPageAction: state => state === "none" ? "Make the page with Codex" : "Fill it in with Codex",
     },
     async connectors() {
       const REMOTE = "openai-curated-remote";
@@ -649,6 +659,20 @@ const ADAPTERS = {
     },
     // Claude Code runs summaries directly via claude -p with the gtm_brain MCP server.
     compiles: () => ADAPTERS.claude.compile.available(),
+    compileThreadId(state) {
+      const raw = typeof state === "string" ? state : state?.thread;
+      const id = String(raw || "").trim();
+      if (!id) return null;
+      if (state && typeof state === "object" && state.host === "codex") {
+        const clean = id.replace(/^codex:/i, "");
+        return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(clean) ? clean : null;
+      }
+      if (/^codex:/i.test(id)) {
+        const clean = id.slice(6).trim();
+        return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(clean) ? clean : null;
+      }
+      return null;
+    },
     // Prefilled, not sent: the person presses Enter (claude-cli://open, Claude Code 2.1+).
     newChatLink: (path, prompt) => `claude-cli://open?q=${encodeURIComponent(prompt)}&cwd=${encodeURIComponent(path)}`,
     updateCheck: () => onPath("claude"),
@@ -866,6 +890,7 @@ const ADAPTERS = {
       pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: run /reload-plugins or start a new session in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
       updateOffer: (installed, latest) => `GTM Brain UPDATE available: ${latest} (installed ${installed}). Offer once, in one line, in these words: "You are on ${installed}, GTM Brain ${latest} is available. Say: update GTM Brain. When it finishes, run /reload-plugins or start a new session in this folder." Add that line to your first reply, at its end, even when the reply resumes onboarding or answers a request. Never run it without a yes (skill gtmb-configure). If the update says Claude's copy is behind GitHub, the fix is git's own GitHub sign-in: gh auth login, then gh auth setup-git.`,
       rulebook: root => `Rulebook: read ${root}/AGENTS.md now and follow it, every session (Claude Code loads CLAUDE.md, and this folder's CLAUDE.md does not import AGENTS.md yet; say: upgrade the GTM Brain rules).`,
+      designPageAction: state => state === "none" ? "Make the page with Claude Code" : "Fill it in with Claude Code",
     },
     async connectors({ root } = {}) {
       const timeout = Math.min(Math.max(100, Number(process.env.GTM_BRAIN_CLAUDE_TIMEOUT) || 10000), 12000);
