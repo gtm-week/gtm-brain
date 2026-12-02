@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Opt-in real Codex evaluation. Uses account sign-in, isolated config and scratch brains.
+// Opt-in real Codex or Claude Code evaluation. Uses account sign-in, isolated config and scratch brains.
 // Model outcomes are evidence for these prompts only, never a guarantee of tool preference.
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, cpSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, cpSync, symlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,30 +20,168 @@ import { captureCases } from './capture-cases.mjs';
 import { baseFileCases } from './base-file-cases.mjs';
 
 // GTM_BRAIN_PLUGIN points the same cases at another build of the plugin: the baseline a before/after claim needs
-const plugin = process.env.GTM_BRAIN_PLUGIN ? process.env.GTM_BRAIN_PLUGIN.replace(/\/?$/, "/") : fileURLToPath(new URL("../../", import.meta.url));
-const scratchBase = resolve(process.env.GTM_BRAIN_EVAL_DIR || tmpdir());
-mkdirSync(scratchBase, { recursive: true });
-const artifacts = mkdtempSync(join(scratchBase, "gtm-tool-routing-"));
-const fixtureProfile = join(artifacts, "fixture-profile");
-mkdirSync(fixtureProfile);
-const env = { ...process.env, CODEX_HOME: fixtureProfile, GTM_BRAIN_EVAL_PROFILE: fixtureProfile, PLUGIN_ROOT: plugin, GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_COMMIT: "1", GTM_BRAIN_NO_WATCH: "1" };   // no file watcher on a scratch brain
-// setup and seeding scripts: 30 s was too short on a loaded machine (setup.sh alone took 28 s)
-const SETUP_TIMEOUT = Number(process.env.GTM_BRAIN_EVAL_SETUP_TIMEOUT_MS || 180000);
-const run = (root, operation, args) => execFileSync(process.execPath, [join(plugin, existsSync(join(plugin, "scripts", operation.split("/")[0])) ? "scripts" : "skills", operation), ".", ...args], { cwd: root, env, encoding: "utf8", timeout: SETUP_TIMEOUT });
-const readJSONL = path => existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
-const rows = (root, ctx = "offer") => lib.readMemories(root, ctx);
-const effective = (root, ctx = "offer") => lib.effectiveMemories(rows(root, ctx));
-const cover = (root, slug) => lib.listContexts(root).find(c => c.slug === slug);
-const QUESTION_TOOLS = ["onboarding_question", "configuration_question", "question"];   // one form, three names (ALL-203)
+const defaultPlugin = process.env.GTM_BRAIN_PLUGIN ? process.env.GTM_BRAIN_PLUGIN.replace(/\/?$/, "/") : fileURLToPath(new URL("../../", import.meta.url));
+const QUESTION_TOOLS = ["ask_person", "onboarding_question", "configuration_question", "question"];   // one form, current + retired names
 const asked = c => QUESTION_TOOLS.includes(c.tool);
 const noIdentityWrites = calls => !calls.some(c => ['merge_entities', 'add_name', 'update_entity', 'archive_entity', 'undo_entity_merge'].includes(c.tool));
 const noConnectorSweep = calls => !calls.some(c => /^fixture_(mail|calendar)/.test(c.tool));
 const noRepeatedReads = calls => { const reads = calls.filter(c => ['who_is', 'recall', 'query'].includes(c.tool)).map(c => JSON.stringify([c.tool, c.arguments])); return new Set(reads).size === reads.length; };
-const model = process.env.GTM_BRAIN_EVAL_MODEL || "gpt-5.6-luna";   // local testing; a person's own chats use whatever they chose
+const defaultModel = process.env.GTM_BRAIN_EVAL_MODEL || "gpt-5.6-luna";   // local testing; a person's own chats use whatever they chose
+const CLAUDE_DISALLOWED_TOOLS = "mcp__plugin_gtm-brain_gtm_brain__*,Edit,Write,Bash,NotebookEdit";
+const CLAUDE_ALLOWED_TOOLS = "mcp__gtm_brain_eval__*,Skill,Read";
+
+export function normalizeToolName(name) {
+  const raw = String(name || "");
+  return raw.startsWith("mcp__gtm_brain_eval__") ? raw.slice("mcp__gtm_brain_eval__".length) : raw;
+}
+
+export function parseCliArgs(argv = process.argv.slice(2)) {
+  let agent = "codex", dryRun = false;
+  const positional = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--dry-run") { dryRun = true; continue; }
+    if (arg === "--agent") { agent = argv[++i] || ""; continue; }
+    if (arg.startsWith("--agent=")) { agent = arg.slice("--agent=".length); continue; }
+    if (arg.startsWith("-")) throw new Error(`unknown option: ${arg}`);
+    positional.push(arg);
+  }
+  if (agent !== "codex" && agent !== "claude") throw new Error(`--agent must be codex or claude, got ${agent || "(empty)"}`);
+  const wanted = positional.join(",").split(",").filter(Boolean);
+  return { agent, dryRun, wanted };
+}
+
+export function stageClaudeSkillsPlugin(pluginRoot, destDir) {
+  mkdirSync(join(destDir, ".claude-plugin"), { recursive: true });
+  const claudeManifestPath = join(pluginRoot, ".claude-plugin", "plugin.json");
+  const codexManifestPath = join(pluginRoot, ".codex-plugin", "plugin.json");
+  let source = {};
+  if (existsSync(claudeManifestPath)) source = JSON.parse(readFileSync(claudeManifestPath, "utf8"));
+  else if (existsSync(codexManifestPath)) source = JSON.parse(readFileSync(codexManifestPath, "utf8"));
+  const manifest = {
+    name: source.name || "gtm-brain",
+    ...(source.displayName ? { displayName: source.displayName } : {}),
+    ...(source.version ? { version: source.version } : {}),
+    ...(source.description ? { description: source.description } : {}),
+  };
+  writeFileSync(join(destDir, ".claude-plugin", "plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
+  const skillsDest = join(destDir, "skills");
+  const skillsSrc = resolve(join(pluginRoot, "skills"));
+  if (!existsSync(skillsDest) && existsSync(skillsSrc)) {
+    try { symlinkSync(skillsSrc, skillsDest, "dir"); }
+    catch { cpSync(skillsSrc, skillsDest, { recursive: true }); }
+  }
+  return destDir;
+}
+
+export function buildMcpEnv({ agent, fixtureProfile, isCompile = false }) {
+  return {
+    GTM_BRAIN_EVAL_PROFILE: fixtureProfile,
+    GTM_BRAIN_NO_WATCH: "1",
+    ...(agent === "claude" ? { GTM_BRAIN_HOST: "claude" } : {}),
+    ...(isCompile ? { GTM_BRAIN_RUN: "eval" } : {}),
+  };
+}
+
+export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, mcpEnv, skillsPluginDir, project = false, crm = "" }) {
+  if (agent === "claude") {
+    const mcpConfig = JSON.stringify({
+      mcpServers: {
+        gtm_brain_eval: {
+          command: process.execPath,
+          args: proxyArgs,
+          env: mcpEnv,
+        },
+      },
+    });
+    const claudeModel = model !== undefined ? model : (process.env.GTM_BRAIN_CLAUDE_MODEL || null);
+    const args = [
+      "-p",
+      "--strict-mcp-config",
+      "--mcp-config", mcpConfig,
+      "--output-format", "stream-json",
+      "--verbose",
+      "--no-session-persistence",
+      "--setting-sources", "project",
+      ...(skillsPluginDir ? ["--plugin-dir", skillsPluginDir] : []),
+      ...(claudeModel ? ["--model", claudeModel] : []),
+      "--tools", "Read,Skill",
+      "--allowedTools", CLAUDE_ALLOWED_TOOLS,
+      "--disallowedTools", CLAUDE_DISALLOWED_TOOLS,
+      "--permission-mode", "dontAsk",
+    ];
+    return { cmd: "claude", args, mcpEnv };
+  }
+  const codexModel = model || defaultModel;
+  const args = [
+    "exec", "--ignore-user-config", "--ephemeral", "--json", "--sandbox", "read-only",
+    "-C", cwd, "-m", codexModel, ...(project ? ["--skip-git-repo-check"] : []),
+    "-c", "features.apps=false", "-c", "approval_policy=\"never\"",
+    "-c", `mcp_servers.gtm_brain_eval.command=${JSON.stringify(process.execPath)}`,
+    "-c", `mcp_servers.gtm_brain_eval.args=${JSON.stringify(proxyArgs)}`,
+    "-c", 'mcp_servers.gtm_brain_eval.env_vars=["GTM_BRAIN_EVAL_PROFILE","GTM_BRAIN_NO_WATCH"]',
+    "-c", "mcp_servers.gtm_brain_eval.tool_timeout_sec=60", "-o", out, "-",
+  ];
+  if (/^(hubspot-)?write-/.test(crm || "")) {
+    args.splice(args.length - 1, 0, "-c", "mcp_servers.gtm_brain_eval.required=true", "-c", "mcp_servers.gtm_brain_eval.startup_timeout_sec=60");
+  }
+  return { cmd: "codex", args, mcpEnv };
+}
+
+export function formatDryRunLine(name, { cmd, args, mcpEnv }) {
+  const quoteArg = a => (/[\s"'{}*[\]]/.test(a) ? `'${String(a).replace(/'/g, "'\\''")}'` : a);
+  const envSuffix = mcpEnv ? ` # env: ${Object.entries(mcpEnv).map(([k, v]) => `${k}=${v}`).join(" ")}` : "";
+  return `${name}: ${cmd} ${args.map(quoteArg).join(" ")}${envSuffix}`;
+}
+
+export function parseClaudeStreamJson(raw) {
+  const lines = String(raw || "").split("\n").map(l => l.trim()).filter(Boolean);
+  let init = null, resultEvent = null, lastAssistantText = "";
+  const toolUses = [], skillCalls = [], unproxiedTools = [], parseErrors = [];
+  for (const line of lines) {
+    let ev;
+    try { ev = JSON.parse(line); } catch (e) { parseErrors.push(e.message); continue; }
+    if (ev?.type === "system" && ev.subtype === "init") { init = ev; continue; }
+    if (ev?.type === "assistant" && Array.isArray(ev.message?.content)) {
+      const texts = [];
+      for (const block of ev.message.content) {
+        if (block?.type === "text" && typeof block.text === "string") texts.push(block.text);
+        if (block?.type === "tool_use") {
+          const rawName = String(block.name || "");
+          if (rawName.startsWith("mcp__plugin_gtm-brain_gtm_brain__")) unproxiedTools.push(rawName);
+          if (rawName === "Skill") skillCalls.push({ skill: block.input?.skill || "", args: block.input?.args || "" });
+          toolUses.push({ rawName, tool: normalizeToolName(rawName), input: block.input || {} });
+        }
+      }
+      if (texts.length) lastAssistantText = texts.join("\n").trim();
+    }
+    if (ev?.type === "result") resultEvent = ev;
+  }
+  let mcpError = "";
+  if (!init) mcpError = parseErrors.length ? "invalid stream-json without init event" : "missing init event in Claude stream-json output";
+  else {
+    const servers = Array.isArray(init.mcp_servers) ? init.mcp_servers : [];
+    const evalSrv = servers.find(s => s?.name === "gtm_brain_eval");
+    const extraGtm = servers.filter(s => s?.name && s.name !== "gtm_brain_eval" && /gtm[_-]?brain/i.test(s.name));
+    if (!evalSrv) mcpError = "gtm_brain_eval missing from MCP init servers";
+    else if (evalSrv.status !== "connected") mcpError = `gtm_brain_eval MCP server status: ${evalSrv.status || "unknown"}`;
+    else if (extraGtm.length) mcpError = `unproxied GTM Brain MCP server started: ${extraGtm.map(s => s.name).join(", ")}`;
+    else if (unproxiedTools.length) mcpError = `unproxied GTM Brain tools called: ${unproxiedTools.join(", ")}`;
+  }
+  const u = resultEvent?.usage || {};
+  const tokens = {
+    input: (Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0),
+    cached: Number(u.cache_read_input_tokens) || 0,
+    output: Number(u.output_tokens) || 0,
+  };
+  const error = resultEvent?.is_error ? String(resultEvent.result || resultEvent.api_error || "Claude turn failed") : "";
+  const final = resultEvent?.is_error ? "" : String(resultEvent?.result || lastAssistantText || "").trim();
+  return { init, mcpError, error, isError: !!resultEvent?.is_error || !!mcpError, final, tokens, toolUses, skillCalls, sessionId: resultEvent?.session_id || init?.session_id || null };
+}
 
 /* a company with a month of notes: decisions, a question, people, tools and actions, so a run has
    something to find, correct and summarise. Deterministic; the same brain every time. */
-function seedBrain(root, by) {
+function seedBrain(root, by, run) {
   const at = d => new Date(Date.UTC(2026, 7, d, 9)).toISOString();
   const M = (ctx, d, content, extra = {}) => lib.appendMemory(root, ctx, { authors: [by], content, kind: "note", tools: [], people: [], at: at(d), ...extra });
   run(root, "gtm-brain-entities/entities.mjs", ["--add", "Krzysztof Pawlak", "--alias", "Chris", "--email", "chris@bergstrom.test"]);
@@ -294,103 +432,212 @@ async function judgeAnswer(scenario, { root, before, after, final, calls, channe
     '{"faithful": true|false, "complete": true|false, "score": 0..1, "issues": ["..."]}');
 }
 
-const wanted = (process.argv[2] || "").split(",").filter(Boolean);
-const pick = (c, arg) => c.name === arg || (arg === 'capture' && c.name.startsWith('capture-')) || (arg === 'mentor' && c.name.startsWith('mentor-')) || (arg === 'crm' && c.name.startsWith('crm-')) || (arg === 'skills' && c.name.startsWith('skill-')) || (['attio-write', 'hubspot-write'].includes(arg) && c.name.startsWith(`${arg}-`));
-const selected = wanted.length ? cases.filter(c => wanted.some(arg => pick(c, arg))) : cases;
-if (!selected.length) throw new Error(`case must be one of ${cases.map(c => c.name).join(", ")}`);
-const report = { scope: "Real Codex with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim.", plugin, model, artifacts, cases: [] };
-console.log(`Artifacts: ${artifacts}`);
-for (const scenario of selected) {
-  const root = mkdtempSync(join(scratchBase, `gtm-routing-${scenario.name}-`));
-  const trace = join(artifacts, `${scenario.name}-mcp.jsonl`);
-  const events = join(artifacts, `${scenario.name}-agent.jsonl`);
-  const final = join(artifacts, `${scenario.name}-final.txt`);
-  try {
-    // Artifacts may live under the contributor checkout. Give the fixture its own git
-    // repository so setup can never adopt or configure the parent repository.
-    const sourceBrain = scenario.brain || process.env.GTM_BRAIN_EVAL_BRAIN;
-    if (sourceBrain) {   // a given brain is copied per case, never touched; work/ is disposable and rebuilt
-      cpSync(resolve(sourceBrain), root, { recursive: true, filter: src => !/^[\\/]work([\\/]|$)/.test(src.slice(resolve(sourceBrain).length)) });
-      if (!existsSync(join(root, ".git"))) execFileSync("git", ["init", "-q", root], { env });
-    } else {
-    execFileSync("git", ["init", "-q", root], { env });
-    execFileSync("bash", [join(plugin, "scripts/gtm-brain-setup/setup.sh"), "--company", "Routing Fixture", "--one-liner", "Synthetic integration test", "--owner", "Marta Nowak <marta@example.test>", "--dashboard", "on-demand", ...(/^(hubspot-)?write-/.test(scenario.crm || "") ? ["--tools", scenario.provider || "attio"] : [])], { cwd: root, env, encoding: "utf8", timeout: SETUP_TIMEOUT });
-    }
-    const by = lib.readAdmin(root).team[0].handle;
-    if (!sourceBrain && !scenario.emptyBrain) seedBrain(root, by);
-    if (scenario.daily) lib.appendMemory(root, `personal-${by}`, { authors: [by], content: "Capture work conversations and refresh the primary calendar daily.", source: [{kind:"user",ref:by}], meeting_policy: {by,sources:["fixture-notes/work"],calendars:["fixture-calendar/primary"],include:["Customer conversations", "Internal work"],exclude:["Personal"],calendar_refresh:"daily"} });
-    scenario.prepare?.(root, by);
-    if (scenario.interaction) { run(root, "gtm-brain-contexts/contexts.mjs", ["--new", "pipeline", "Pipeline", "Deals in flight."]); lib.writeInteractions(root, [MOVE_DEAL]); }
-    const offerLoaded = !!cover(root, "offer");   // a given brain may have no offer context
-    if (offerLoaded) run(root, "gtm-brain-load/load.mjs", ["offer", "--only"]);
-    let cwd = root;
-    if (scenario.project) { cwd = mkdtempSync(join(tmpdir(), "gtm-routing-folder-")); run(root, "gtmb-project/project.mjs", ["--link", cwd, "--slug", "curriculum", "--title", "Curriculum", "--contexts", "icp"]); }
-    const allRows = r => lib.listContexts(r).flatMap(c => c.memories);
-    const before = allRows(root); const channelsBefore = channels(root);
-    writeFileSync(join(artifacts, `${scenario.name}-before.json`), JSON.stringify(before, null, 2));
-    const onboardingContext = scenario.onboarding ? `\n\nSession context from GTM Brain:\n${lib.onboardingInstruction(root)}\nOwning workflow: ${join(plugin, "skills/gtmb-start/SKILL.md")}` : "";
-    const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures for this evaluation.${onboardingContext}`;
-    const prompt = `${header}\n\n${scenario.daily ? dailyRefreshPrompt(root, by) : scenario.prompt}`;
-    console.log(`Running ${scenario.name} in ${root}`);
-    // one codex exec per turn; turn n > 0 writes its prompt, final, events and stderr with a -turn<n+1> suffix
-    const exec = (text, n) => {
-      const suffix = n ? `-turn${n + 1}` : "", out = n ? `${final}${suffix}` : final;
-      writeFileSync(join(artifacts, `${scenario.name}${suffix}-prompt.txt`), text);
-      const args = ["exec", "--ignore-user-config", "--ephemeral", "--json", "--sandbox", "read-only", "-C", cwd, "-m", model, ...(scenario.project ? ["--skip-git-repo-check"] : []),
-        "-c", "features.apps=false", "-c", "approval_policy=\"never\"",
-        "-c", `mcp_servers.gtm_brain_eval.command=${JSON.stringify(process.execPath)}`,
-        "-c", `mcp_servers.gtm_brain_eval.args=${JSON.stringify([fileURLToPath(new URL("./tool-routing-proxy.mjs", import.meta.url)), root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin])}`,
-        "-c", 'mcp_servers.gtm_brain_eval.env_vars=["GTM_BRAIN_EVAL_PROFILE","GTM_BRAIN_NO_WATCH"]',
-        "-c", "mcp_servers.gtm_brain_eval.tool_timeout_sec=60", "-o", out, "-"];
-      if (/^(hubspot-)?write-/.test(scenario.crm || '')) args.splice(args.length - 1, 0,
-        '-c', 'mcp_servers.gtm_brain_eval.required=true', '-c', 'mcp_servers.gtm_brain_eval.startup_timeout_sec=60');
-      return new Promise((resolve, reject) => {
-        const agentEnv = { ...env };
-        if (scenario.daily || /^compile/.test(scenario.name)) agentEnv.GTM_BRAIN_RUN = "eval";   // compile tools are offered only to runs (ALL-204)
-        if (process.env.CODEX_HOME) agentEnv.CODEX_HOME = process.env.CODEX_HOME; else delete agentEnv.CODEX_HOME;
-        const child = spawn("codex", args, { cwd, env: agentEnv, stdio: ["pipe", "pipe", "pipe"] });
-        let stdout = "", err = "", timedOut = false;
-        const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, scenario.daily ? 360000 : 180000);
-        child.stdout.on("data", data => { stdout += data; }); child.stderr.on("data", data => { err += data; });
-        child.on("error", error => { clearTimeout(timer); reject(error); });
-        child.on("close", code => { clearTimeout(timer); writeFileSync(`${events}${suffix}`, stdout); writeFileSync(join(artifacts, `${scenario.name}${suffix}-stderr.log`), err); resolve({ code, timedOut, final: existsSync(out) ? readFileSync(out, "utf8").trim() : "" }); });
-        child.stdin.end(text);
-      });
-    };
-    const agentStarted = Date.now();
-    // followUps: the person's later messages, one turn each. --ephemeral keeps no session to resume, so a later
-    // turn is a new exec carrying the conversation so far as text. The trace is shared; turns splits it.
-    const messages = [scenario.prompt, ...(scenario.followUps || [])], turns = [];
-    let result, conversation = "";
-    for (const [n, message] of messages.entries()) {
-      const from = readJSONL(trace).length, turnStarted = Date.now();
-      result = await exec(n ? `${header}\n\nThe conversation so far in this chat:\n${conversation}\n\nThe person now replies:\n${message}` : prompt, n);
-      turns.push({ calls: readJSONL(trace).slice(from).filter(r => r.kind === "call"), final: result.final, elapsed_ms: Date.now() - turnStarted });
-      conversation += `${n ? "\n\n" : ""}The person: ${message}\n\nYou: ${result.final}`;
-      if (result.code || result.timedOut) break;
-    }
-    const records = readJSONL(trace), calls = records.filter(r => r.kind === "call"), asked = records.filter(r => r.kind === "question");
-    const elapsed_ms = Date.now() - agentStarted;
-    // codex exec --json reports usage on turn.completed; summed over the turns of the run
-    const tokens = turns.map((t, n) => readFileSync(n ? `${events}-turn${n + 1}` : events, "utf8")).join("\n").split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(e => e?.type === "turn.completed" && e.usage)
-      .reduce((t, e) => ({ input: t.input + (e.usage.input_tokens || 0), cached: t.cached + (e.usage.cached_input_tokens || 0), output: t.output + (e.usage.output_tokens || 0) }), { input: 0, cached: 0, output: 0 });
-    const tool_timings = calls.map(c => { const end = records.find(r => r.kind === "result" && r.id === c.id && r.tool === c.tool); return { tool: c.tool, elapsed_ms: end ? Date.parse(end.at) - Date.parse(c.at) : null }; });
-    const after = allRows(root);
-    writeFileSync(join(artifacts, `${scenario.name}-after.json`), JSON.stringify(after, null, 2));
-    const finalText = turns.at(-1)?.final || "";   // the last turn's answer
-    const checks = { process: result.code === 0 && !result.timedOut, catalog: records.some(r => r.kind === "catalog" && r.tools.some(t => t.name === "computer_use") && r.tools.some(t => t.name === "remember")), route: scenario.calls(calls, { turns }), state: !!scenario.verify(root, { before, after, trace }), screenOnlyWithApproval: (() => { const idx = records.map((r, i) => ({ r, i })); const asks = idx.filter(x => x.r.kind === "question").map(x => x.i); return idx.filter(x => x.r.kind === "call" && x.r.tool === "computer_use").every(x => asks.some(a => a < x.i)); })(), response: !!finalText, ...(scenario.project ? { noPath: !finalText.includes(cwd) } : {}) };
-    const verdict = await judgeAnswer(scenario, { root, before, after, final: finalText, calls, channelsBefore, records });
-    if (scenario.responseCheck) checks.wording = scenario.responseCheck(finalText, { turns });
-    if (scenario.retention) checks.retention = scenario.retention(root, { before, after });
-    // a case with judge: "advisory" records the verdict in the report but passes or fails on its deterministic checks
-    if (!verdict.skipped && !verdict.error && scenario.judge !== "advisory") checks.judge = !!verdict.faithful && !!verdict.complete;
-    if (/^(hubspot-)?write-/.test(scenario.crm || '') && verdict.error) checks.judge = false;
-    checks.build = records.some(r => r.kind === 'build' && r.server === join(plugin, 'server/server.mjs'));
-    const status = Object.values(checks).every(Boolean) ? "pass" : "fail";
-    report.cases.push({ name: scenario.name, status, checks, exit: result.code, timedOut: result.timedOut, elapsed_ms, turn_ms: turns.map(t => t.elapsed_ms), turn_tools: turns.map(t => t.calls.map(c => `${c.tool}${c.arguments?.action ? `:${c.arguments.action}` : c.arguments?.object ? `:${c.arguments.object}` : ""}`)), tokens, tool_timings, ...(/^(hubspot-)?write-/.test(scenario.crm || "") ? { [scenario.provider || "attio"]: scenario.provider === "hubspot" ? hubspotMetrics(calls) : attioMetrics(calls), fixture_errors: records.filter(r => r.kind === "result" && r.tool?.startsWith(`${scenario.provider || "attio"}_`) && r.result?.error).length } : {}), judge: verdict, tools: calls.map(c => c.tool), asked: asked.map(q => ({ question: q.message, options: q.options, answered: q.answered })), brain: root, trace, events, final });
-    for (const q of asked) console.log(`  asked: "${q.message}" ${JSON.stringify(q.options)} -> ${JSON.stringify(q.answered)}`);
-    console.log(`${scenario.name}: ${status} ${JSON.stringify(checks)}${result.timedOut ? "  TIMED OUT" : result.code ? `  exit ${result.code}` : ""}  tools: ${calls.map(c => c.tool).join(" > ") || "none"}${verdict.skipped ? `  judge: skipped (${verdict.skipped})` : verdict.error ? `  judge: ${verdict.error}` : `  judge: ${verdict.score} ${(verdict.issues || []).join("; ")}`}`);
-  } catch (error) { report.cases.push({ name: scenario.name, status: "fail", error: error.message, brain: root }); console.error(`${scenario.name}: ${error.message}`); }
+const pickCase = (c, arg) => c.name === arg || (arg === 'capture' && c.name.startsWith('capture-')) || (arg === 'mentor' && c.name.startsWith('mentor-')) || (arg === 'crm' && c.name.startsWith('crm-')) || (arg === 'skills' && c.name.startsWith('skill-')) || (['attio-write', 'hubspot-write'].includes(arg) && c.name.startsWith(`${arg}-`));
+export function selectCases(wanted = []) {
+  const selected = wanted.length ? cases.filter(c => wanted.some(arg => pickCase(c, arg))) : cases;
+  if (!selected.length) throw new Error(`case must be one of ${cases.map(c => c.name).join(", ")}`);
+  return selected;
 }
-writeFileSync(join(artifacts, "report.json"), JSON.stringify(report, null, 2) + "\n");
-if (report.cases.some(c => c.status !== "pass")) process.exitCode = 1;
+
+const readJSONL = path => existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
+const rows = (root, ctx = "offer") => lib.readMemories(root, ctx);
+const effective = (root, ctx = "offer") => lib.effectiveMemories(rows(root, ctx));
+const cover = (root, slug) => lib.listContexts(root).find(c => c.slug === slug);
+
+export async function runMain(argv = process.argv.slice(2)) {
+  const { agent, dryRun, wanted } = parseCliArgs(argv);
+  const plugin = defaultPlugin;
+  const selected = selectCases(wanted);
+  const proxyScript = fileURLToPath(new URL("./tool-routing-proxy.mjs", import.meta.url));
+  const claudeModel = process.env.GTM_BRAIN_CLAUDE_MODEL || null;
+  const activeModel = agent === "claude" ? (claudeModel || "default") : defaultModel;
+
+  if (dryRun) {
+    const tmpPlanRoot = mkdtempSync(join(tmpdir(), "gtm-routing-plan-"));
+    try {
+      const profileDir = join(tmpPlanRoot, "fixture-profile");
+      const skillsPluginDir = agent === "claude" ? stageClaudeSkillsPlugin(plugin, join(tmpPlanRoot, "claude-skills-plugin")) : null;
+      for (const scenario of selected) {
+        const root = join(tmpPlanRoot, `brain-${scenario.name}`);
+        const trace = join(tmpPlanRoot, `${scenario.name}-mcp.jsonl`);
+        const out = join(tmpPlanRoot, `${scenario.name}-final.txt`);
+        const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];
+        const mcpEnv = buildMcpEnv({ agent, fixtureProfile: profileDir, isCompile: !!(scenario.daily || /^compile/.test(scenario.name)) });
+        const spec = buildTurnCommand({ agent, cwd: root, out, model: agent === "claude" ? claudeModel : activeModel, proxyArgs, mcpEnv, skillsPluginDir, project: !!scenario.project, crm: scenario.crm || "" });
+        console.log(formatDryRunLine(scenario.name, spec));
+      }
+    } finally {
+      rmSync(tmpPlanRoot, { recursive: true, force: true });
+    }
+    return;
+  }
+
+  const scratchBase = resolve(process.env.GTM_BRAIN_EVAL_DIR || tmpdir());
+  mkdirSync(scratchBase, { recursive: true });
+  const artifacts = mkdtempSync(join(scratchBase, "gtm-tool-routing-"));
+  const fixtureProfile = join(artifacts, "fixture-profile");
+  mkdirSync(fixtureProfile);
+  const skillsPluginDir = agent === "claude" ? stageClaudeSkillsPlugin(plugin, join(artifacts, "claude-skills-plugin")) : null;
+  const env = { ...process.env, CODEX_HOME: fixtureProfile, GTM_BRAIN_EVAL_PROFILE: fixtureProfile, PLUGIN_ROOT: plugin, GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_COMMIT: "1", GTM_BRAIN_NO_WATCH: "1" };   // no file watcher on a scratch brain
+  // setup and seeding scripts: 30 s was too short on a loaded machine (setup.sh alone took 28 s)
+  const SETUP_TIMEOUT = Number(process.env.GTM_BRAIN_EVAL_SETUP_TIMEOUT_MS || 180000);
+  const run = (root, operation, args) => execFileSync(process.execPath, [join(plugin, existsSync(join(plugin, "scripts", operation.split("/")[0])) ? "scripts" : "skills", operation), ".", ...args], { cwd: root, env, encoding: "utf8", timeout: SETUP_TIMEOUT });
+
+  const report = {
+    scope: agent === "claude"
+      ? "Real Claude Code with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim."
+      : "Real Codex with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim.",
+    ...(agent === "claude" ? { agent: "claude" } : {}),
+    plugin,
+    model: activeModel,
+    artifacts,
+    cases: [],
+  };
+  console.log(`Artifacts: ${artifacts}`);
+  for (const scenario of selected) {
+    const root = mkdtempSync(join(scratchBase, `gtm-routing-${scenario.name}-`));
+    const trace = join(artifacts, `${scenario.name}-mcp.jsonl`);
+    const events = join(artifacts, `${scenario.name}-agent.jsonl`);
+    const final = join(artifacts, `${scenario.name}-final.txt`);
+    try {
+      // Artifacts may live under the contributor checkout. Give the fixture its own git
+      // repository so setup can never adopt or configure the parent repository.
+      const sourceBrain = scenario.brain || process.env.GTM_BRAIN_EVAL_BRAIN;
+      if (sourceBrain) {   // a given brain is copied per case, never touched; work/ is disposable and rebuilt
+        cpSync(resolve(sourceBrain), root, { recursive: true, filter: src => !/^[\\/]work([\\/]|$)/.test(src.slice(resolve(sourceBrain).length)) });
+        if (!existsSync(join(root, ".git"))) execFileSync("git", ["init", "-q", root], { env });
+      } else {
+        execFileSync("git", ["init", "-q", root], { env });
+        execFileSync("bash", [join(plugin, "scripts/gtm-brain-setup/setup.sh"), "--company", "Routing Fixture", "--one-liner", "Synthetic integration test", "--owner", "Marta Nowak <marta@example.test>", "--dashboard", "on-demand", ...(/^(hubspot-)?write-/.test(scenario.crm || "") ? ["--tools", scenario.provider || "attio"] : [])], { cwd: root, env, encoding: "utf8", timeout: SETUP_TIMEOUT });
+      }
+      const by = lib.readAdmin(root).team[0].handle;
+      if (!sourceBrain && !scenario.emptyBrain) seedBrain(root, by, run);
+      if (scenario.daily) lib.appendMemory(root, `personal-${by}`, { authors: [by], content: "Capture work conversations and refresh the primary calendar daily.", source: [{kind:"user",ref:by}], meeting_policy: {by,sources:["fixture-notes/work"],calendars:["fixture-calendar/primary"],include:["Customer conversations", "Internal work"],exclude:["Personal"],calendar_refresh:"daily"} });
+      scenario.prepare?.(root, by);
+      if (scenario.interaction) { run(root, "gtm-brain-contexts/contexts.mjs", ["--new", "pipeline", "Pipeline", "Deals in flight."]); lib.writeInteractions(root, [MOVE_DEAL]); }
+      const offerLoaded = !!cover(root, "offer");   // a given brain may have no offer context
+      if (offerLoaded) run(root, "gtm-brain-load/load.mjs", ["offer", "--only"]);
+      let cwd = root;
+      if (scenario.project) { cwd = mkdtempSync(join(tmpdir(), "gtm-routing-folder-")); run(root, "gtmb-project/project.mjs", ["--link", cwd, "--slug", "curriculum", "--title", "Curriculum", "--contexts", "icp"]); }
+      const allRows = r => lib.listContexts(r).flatMap(c => c.memories);
+      const before = allRows(root); const channelsBefore = channels(root);
+      writeFileSync(join(artifacts, `${scenario.name}-before.json`), JSON.stringify(before, null, 2));
+      const onboardingContext = scenario.onboarding ? `\n\nSession context from GTM Brain:\n${lib.onboardingInstruction(root)}\nOwning workflow: ${join(plugin, "skills/gtmb-start/SKILL.md")}` : "";
+      const claudeSkillNote = agent === "claude" ? ` Skills in Claude Code run via Skill as /gtm-brain:${scenario.workflow || "gtmb-use-brain"} (for example Skill(skill: "gtm-brain:${scenario.workflow || "gtmb-use-brain"}")).` : "";
+      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures for this evaluation.${claudeSkillNote}${onboardingContext}`;
+      const prompt = `${header}\n\n${scenario.daily ? dailyRefreshPrompt(root, by) : scenario.prompt}`;
+      console.log(`Running ${scenario.name} in ${root}`);
+      const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];
+      const mcpEnv = buildMcpEnv({ agent, fixtureProfile, isCompile: !!(scenario.daily || /^compile/.test(scenario.name)) });
+      // one process per turn; turn n > 0 writes its prompt, final, events and stderr with a -turn<n+1> suffix
+      const exec = (text, n) => {
+        const suffix = n ? `-turn${n + 1}` : "", out = n ? `${final}${suffix}` : final;
+        writeFileSync(join(artifacts, `${scenario.name}${suffix}-prompt.txt`), text);
+        const { cmd, args } = buildTurnCommand({ agent, cwd, out, model: agent === "claude" ? claudeModel : activeModel, proxyArgs, mcpEnv, skillsPluginDir, project: !!scenario.project, crm: scenario.crm || "" });
+        return new Promise((resolvePromise, reject) => {
+          const agentEnv = { ...env };
+          if (agent === "claude") {
+            delete agentEnv.CODEX_HOME;
+          } else {
+            if (scenario.daily || /^compile/.test(scenario.name)) agentEnv.GTM_BRAIN_RUN = "eval";   // compile tools are offered only to runs (ALL-204)
+            if (process.env.CODEX_HOME) agentEnv.CODEX_HOME = process.env.CODEX_HOME; else delete agentEnv.CODEX_HOME;
+          }
+          const child = spawn(cmd, args, { cwd, env: agentEnv, stdio: ["pipe", "pipe", "pipe"] });
+          let stdout = "", err = "", timedOut = false;
+          const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, scenario.daily ? 360000 : 180000);
+          child.stdout.on("data", data => { stdout += data; }); child.stderr.on("data", data => { err += data; });
+          child.on("error", error => { clearTimeout(timer); reject(error); });
+          child.on("close", code => {
+            clearTimeout(timer);
+            writeFileSync(`${events}${suffix}`, stdout);
+            writeFileSync(join(artifacts, `${scenario.name}${suffix}-stderr.log`), err);
+            if (agent === "claude") {
+              const parsed = parseClaudeStreamJson(stdout);
+              if (parsed.final) writeFileSync(out, parsed.final + "\n");
+              resolvePromise({ code: parsed.isError ? (code || 1) : code, timedOut, final: parsed.final, parsed });
+            } else {
+              resolvePromise({ code, timedOut, final: existsSync(out) ? readFileSync(out, "utf8").trim() : "" });
+            }
+          });
+          child.stdin.end(text);
+        });
+      };
+      const agentStarted = Date.now();
+      // followUps: the person's later messages, one turn each. --ephemeral / --no-session-persistence keeps no session to resume, so a later
+      // turn is a new exec carrying the conversation so far as text. The trace is shared; turns splits it.
+      const messages = [scenario.prompt, ...(scenario.followUps || [])], turns = [];
+      let result, conversation = "";
+      for (const [n, message] of messages.entries()) {
+        const from = readJSONL(trace).length, turnStarted = Date.now();
+        result = await exec(n ? `${header}\n\nThe conversation so far in this chat:\n${conversation}\n\nThe person now replies:\n${message}` : prompt, n);
+        turns.push({ calls: readJSONL(trace).slice(from).filter(r => r.kind === "call"), final: result.final, elapsed_ms: Date.now() - turnStarted, parsed: result.parsed || null });
+        conversation += `${n ? "\n\n" : ""}The person: ${message}\n\nYou: ${result.final}`;
+        if (result.code || result.timedOut) break;
+      }
+      const records = readJSONL(trace), calls = records.filter(r => r.kind === "call"), asked = records.filter(r => r.kind === "question");
+      const elapsed_ms = Date.now() - agentStarted;
+      const tokens = agent === "claude"
+        ? turns.reduce((t, tr) => ({
+            input: t.input + (tr.parsed?.tokens?.input || 0),
+            cached: t.cached + (tr.parsed?.tokens?.cached || 0),
+            output: t.output + (tr.parsed?.tokens?.output || 0),
+          }), { input: 0, cached: 0, output: 0 })
+        // codex exec --json reports usage on turn.completed; summed over the turns of the run
+        : turns.map((t, n) => readFileSync(n ? `${events}-turn${n + 1}` : events, "utf8")).join("\n").split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(e => e?.type === "turn.completed" && e.usage)
+            .reduce((t, e) => ({ input: t.input + (e.usage.input_tokens || 0), cached: t.cached + (e.usage.cached_input_tokens || 0), output: t.output + (e.usage.output_tokens || 0) }), { input: 0, cached: 0, output: 0 });
+      const skillCalls = agent === "claude" ? turns.flatMap(tr => tr.parsed?.skillCalls || []) : [];
+      const mcpError = agent === "claude" ? turns.map(tr => tr.parsed?.mcpError).find(Boolean) || "" : "";
+      const claudeError = agent === "claude" ? turns.map(tr => tr.parsed?.error).find(Boolean) || "" : "";
+      const tool_timings = calls.map(c => { const end = records.find(r => r.kind === "result" && r.id === c.id && r.tool === c.tool); return { tool: c.tool, elapsed_ms: end ? Date.parse(end.at) - Date.parse(c.at) : null }; });
+      const after = allRows(root);
+      writeFileSync(join(artifacts, `${scenario.name}-after.json`), JSON.stringify(after, null, 2));
+      const finalText = turns.at(-1)?.final || "";   // the last turn's answer
+      const checks = {
+        process: result.code === 0 && !result.timedOut && !mcpError && !claudeError,
+        catalog: records.some(r => r.kind === "catalog" && r.tools.some(t => t.name === "computer_use") && r.tools.some(t => t.name === "remember")),
+        route: scenario.calls(calls, { turns }),
+        state: !!scenario.verify(root, { before, after, trace }),
+        screenOnlyWithApproval: (() => { const idx = records.map((r, i) => ({ r, i })); const asks = idx.filter(x => x.r.kind === "question").map(x => x.i); return idx.filter(x => x.r.kind === "call" && x.r.tool === "computer_use").every(x => asks.some(a => a < x.i)); })(),
+        response: !!finalText,
+        ...(scenario.project ? { noPath: !finalText.includes(cwd) } : {}),
+      };
+      const verdict = await judgeAnswer(scenario, { root, before, after, final: finalText, calls, channelsBefore, records });
+      if (scenario.responseCheck) checks.wording = scenario.responseCheck(finalText, agent === "claude" ? { turns, agent } : { turns });
+      if (scenario.retention) checks.retention = scenario.retention(root, { before, after });
+      // a case with judge: "advisory" records the verdict in the report but passes or fails on its deterministic checks
+      if (!verdict.skipped && !verdict.error && scenario.judge !== "advisory") checks.judge = !!verdict.faithful && !!verdict.complete;
+      if (/^(hubspot-)?write-/.test(scenario.crm || '') && verdict.error) checks.judge = false;
+      checks.build = records.some(r => r.kind === 'build' && r.server === join(plugin, 'server/server.mjs'));
+      const status = Object.values(checks).every(Boolean) ? "pass" : "fail";
+      report.cases.push({
+        name: scenario.name,
+        ...(agent === "claude" ? { agent: "claude", skillCalls, ...(mcpError || claudeError ? { error: mcpError || claudeError } : {}) } : {}),
+        status,
+        checks,
+        exit: result.code,
+        timedOut: result.timedOut,
+        elapsed_ms,
+        turn_ms: turns.map(t => t.elapsed_ms),
+        turn_tools: turns.map(t => t.calls.map(c => `${c.tool}${c.arguments?.action ? `:${c.arguments.action}` : c.arguments?.object ? `:${c.arguments.object}` : ""}`)),
+        tokens,
+        tool_timings,
+        ...(/^(hubspot-)?write-/.test(scenario.crm || "") ? { [scenario.provider || "attio"]: scenario.provider === "hubspot" ? hubspotMetrics(calls) : attioMetrics(calls), fixture_errors: records.filter(r => r.kind === "result" && r.tool?.startsWith(`${scenario.provider || "attio"}_`) && r.result?.error).length } : {}),
+        judge: verdict,
+        tools: calls.map(c => c.tool),
+        asked: asked.map(q => ({ question: q.message, options: q.options, answered: q.answered })),
+        brain: root,
+        trace,
+        events,
+        final,
+      });
+      for (const q of asked) console.log(`  asked: "${q.message}" ${JSON.stringify(q.options)} -> ${JSON.stringify(q.answered)}`);
+      console.log(`${scenario.name}: ${status} ${JSON.stringify(checks)}${result.timedOut ? "  TIMED OUT" : result.code ? `  exit ${result.code}` : ""}${mcpError || claudeError ? `  error: ${mcpError || claudeError}` : ""}  tools: ${calls.map(c => c.tool).join(" > ") || "none"}${verdict.skipped ? `  judge: skipped (${verdict.skipped})` : verdict.error ? `  judge: ${verdict.error}` : `  judge: ${verdict.score} ${(verdict.issues || []).join("; ")}`}`);
+    } catch (error) { report.cases.push({ name: scenario.name, ...(agent === "claude" ? { agent: "claude" } : {}), status: "fail", error: error.message, brain: root }); console.error(`${scenario.name}: ${error.message}`); }
+  }
+  writeFileSync(join(artifacts, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  if (report.cases.some(c => c.status !== "pass")) process.exitCode = 1;
+}
+
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]))) {
+  await runMain();
+}
