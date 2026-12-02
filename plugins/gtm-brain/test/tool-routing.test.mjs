@@ -14,7 +14,7 @@ import {
   buildTurnCommand,
   parseClaudeStreamJson,
 } from "./live/tool-routing.mjs";
-import { ALLOWED_TOOLS, pickFormAnswer } from "./live/tool-routing-proxy.mjs";
+import { ALLOWED_TOOLS, BASE_ALLOWED_TOOLS, buildAllowedTools, pickFormAnswer } from "./live/tool-routing-proxy.mjs";
 import { skillCases } from "./live/skill-cases.mjs";
 
 const P = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
@@ -175,6 +175,8 @@ test("tool-routing-proxy.mjs allows modernized tools, answers ask_person schemas
   for (const name of ["ask_person", "approve_change", "setup_brain", "workflow", "check_tools", "mark_tool", "remember", "query"]) {
     assert.ok(ALLOWED_TOOLS.has(name), `missing ${name} in proxy ALLOWED_TOOLS`);
   }
+  assert.equal(BASE_ALLOWED_TOOLS.has("setup_brain"), false);
+  assert.equal(buildAllowedTools({ meetingFixture: "onboarding" }).has("setup_brain"), true);
 
   assert.deepEqual(pickFormAnswer({
     properties: { choice: { type: "string", enum: ["Create", "Cancel"] }, your_answer: { type: "string" } },

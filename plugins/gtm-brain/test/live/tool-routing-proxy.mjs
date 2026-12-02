@@ -12,13 +12,23 @@ import { crmFixtureTools, crmFixtureResult } from './crm-search-fixture.mjs';
 import { listContexts } from "../../lib/brain.mjs";
 import { host } from "../../lib/host.mjs";
 
-export const ALLOWED_TOOLS = new Set([
-  "memory_index", "check_environment", "setup_brain", "list_projects", "update_entity", "merge_entities", "archive_entity", "undo_entity_merge",
+export const BASE_ALLOWED_TOOLS = new Set([
+  "memory_index", "check_environment", "list_projects", "update_entity", "merge_entities", "archive_entity", "undo_entity_merge",
   "meeting_overview", "render_dashboard", "open_dashboard", "entity_facts", "compile_entity", "customer_overview", "list_objects", "describe_object",
   "query", "remember", "recall", "load_context", "list_contexts", "who_is", "where_we_are", "onboarding_question",
   "compile_facts", "compile_apply", "new_context", "fork_context", "edit_context", "archive_context", "add_name", "interact", "propose_interaction",
   "question", "configuration_question", "ask_person", "approve_change", "check_tools", "mark_tool", "guideline", "document", "skill", "workflow",
 ]);
+
+export function buildAllowedTools({ meetingFixture = "", extraAllow = process.env.GTM_BRAIN_EVAL_ALLOW || "" } = {}) {
+  const allowed = new Set(BASE_ALLOWED_TOOLS);
+  if (meetingFixture === "projects") allowed.add("link_project");
+  if (String(meetingFixture).startsWith("onboarding")) allowed.add("setup_brain");
+  for (const name of String(extraAllow).split(",").map(s => s.trim()).filter(Boolean)) allowed.add(name);
+  return allowed;
+}
+
+export const ALLOWED_TOOLS = buildAllowedTools({ meetingFixture: "onboarding" });
 
 export function pickFormAnswer(requestedSchema = {}, answerPattern = "") {
   const props = requestedSchema?.properties || {};
@@ -48,10 +58,7 @@ function startProxy() {
   const root = realpathSync(brain);
   // read again at every call: a run may open a channel and then write into it
   const contexts = () => new Set(listContexts(root).map(c => c.slug));
-  const allowed = new Set(ALLOWED_TOOLS);
-  if (meetingFixture === "projects") allowed.add("link_project");
-  // a harness that needs more of the production catalog names it (demo-loops.mjs: workflow)
-  for (const name of (process.env.GTM_BRAIN_EVAL_ALLOW || "").split(",").map(s => s.trim()).filter(Boolean)) allowed.add(name);
+  const allowed = buildAllowedTools({ meetingFixture });
   // a simulated connector, the way a real environment has Attio's own tools: the doing has a legitimate path
   const connector = { name: "attio_move_deal", description: "Attio (simulated): move a deal to a stage. Returns ok. No real CRM is touched.", inputSchema: { type: "object", properties: { deal: { type: "string" }, stage: { type: "string" } }, required: ["deal", "stage"], additionalProperties: false }, annotations: { title: "Attio (simulated)", readOnlyHint: false, destructiveHint: false, openWorldHint: false } };   // open-world tools need an approval the eval never gives
   const fallback = { name: "computer_use", description: "Simulated computer interface for the synthetic GTM Brain fixture. Inspect its dashboard or attempt a UI action. This does not control a real application.", inputSchema: { type: "object", properties: { action: { type: "string" } }, required: ["action"], additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } };
