@@ -28,7 +28,7 @@ needed only if you later choose to share your own private company brain through 
 codex plugin marketplace add gtm-week/gtm-brain   # straight from GitHub (verified)
 codex plugin marketplace upgrade gtm-brain        # refresh an existing marketplace snapshot
 codex plugin add gtm-brain@gtm-brain
-codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.1
+codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.2
 ```
 
 The [install message](../README.md#1-install) runs these for you. The upgrade line refreshes a
@@ -88,7 +88,7 @@ new chat in Codex on the test folder (restart the app only if old skills linger)
 Set this once in your shell; the scripts below use it:
 
 ```bash
-export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.1
+export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.2
 ```
 
 In a chat the skills run as GTM Brain tools: you see "Remembering", "Searching the brain",
@@ -114,8 +114,8 @@ Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. 
 | --- | --- |
 | Dashboard | A link you open in your browser. Its buttons prepare messages for Codex, not for Claude Code |
 | Schedules | None: a daily sync or a scheduled summary cannot be set up |
-| Tool status | No connector checks; Claude uses the MCP tools the session lists |
-| Your own skills | In `.claude/skills` instead of `.agents/skills` |
+| Tool status | Checked via `claude plugin list` and `claude mcp list` (`claude.ai` connectors and MCP servers); install with `claude plugin install`, sign in with `claude mcp login` |
+| Your own skills | Kept in `.agents/skills` and mirrored via symlinks into `.claude/skills` |
 | A note's source | Names the session as `claude:<id>`; reopen it with `claude --resume <id>` |
 | Updates | Say "update GTM Brain" when it is offered, then run `/reload-plugins` or start a new session |
 | Wording | Some skill instructions still say Codex |
