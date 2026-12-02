@@ -3,9 +3,9 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-> For humans: you told setup which tools you use. This checks Codex can really reach them.
-> Each tool has an official Codex plugin; installing it is one command, then you sign in once.
-> Your sign-in is yours: it lives in your Codex, never in the brain.
+> For humans: you told setup which tools you use. This checks Codex or Claude Code can really reach them.
+> Each tool has a plugin or MCP connector; installing or connecting it is one step, then you sign in once.
+> Your sign-in is yours: it lives in your Codex or Claude Code setup, never in the brain.
 
 For interactive onboarding questions, read [onboarding questions](../../gtmb-start/references/questions.md) once.
 Use structured choices by default and keep async questions alive until answered.
@@ -44,7 +44,7 @@ Past the floor, which tool fits a need is judgment: follow [which tool fits a ne
 
 ## Step 1b: plugins installed but not in the tools list
 
-If the check ends with *"installed in Codex but not in admin.md tools: linear, google-calendar"*,
+If the check ends with *"installed in Codex but not in admin.md tools: linear, google-calendar"* (or *"installed in Claude Code but not in admin.md tools: ..."*),
 offer once: *"You have Linear and Google Calendar connected; add them to the tools list?"* On
 yes, propose the `admin.md` change through the `gtmb-configure` workplace-change procedure (the person chooses APPROVE in the `approve_change` form).
 
@@ -57,12 +57,12 @@ call `mark_tool` so it shows.
 
 ## Step 1c: MCP servers added by hand
 
-The check also reads remote MCP servers from Codex's `config.toml`. One that matches a tool in
+On Codex, the check reads remote MCP servers from `config.toml`; on Claude Code, it reads configured MCP servers and `claude.ai` connectors from `claude mcp list`. One that matches a tool in
 `admin.md` counts as installed. One that does not (*"connected as MCP servers, not in admin.md
 tools: Zynt"*) is on the dashboard already, as installed and untested, with no APPROVE. Offer once
-to add it to the company profile. A server Codex is not signed in to shows as *"not signed in"*
+to add it to the company profile. A server not signed in shows as *"not signed in"*
 (or *"installed, not signed in"* for a tool in `admin.md`), with no tools in the chat: give the
-`codex mcp login <server>` step the check prints, then a new chat. A tool used outside Codex has
+`codex mcp login <server>` step on Codex (then a new chat), or `claude mcp login <server>` / `/mcp` on Claude Code. A tool used outside the host has
 no entry and stays listed only.
 
 ## Step 2: choose once, install the selected tools
@@ -95,22 +95,30 @@ During onboarding, save the submitted choices before installing, using [continua
 
 Run each selected missing tool's install as a separate command:
 
+On Codex:
+
 ```
 codex plugin add <id>@<marketplace>
 ```
 
-exactly as the tool's *install:* line says (the id can be an `app-...` one).
+On Claude Code:
 
-This may need permission (network); let Codex ask. Then tell the person: *"Sign in to HubSpot
-when Codex prompts you; that happens in the app on first use."* Do not try to sign in yourself.
+```
+claude plugin install <id>@<marketplace>
+```
+
+exactly as the tool's *install:* line says (on Codex the id can be an `app-...` one).
+
+This may need permission (network); let the host ask. Then tell the person: *"Sign in to HubSpot
+when prompted; that happens in the app on first use."* (or run `claude mcp login <name>` / `/mcp` on Claude Code). Do not try to sign in yourself.
 
 For "no official plugin" tools: say the tool will work by export or paste, and check that the
 relevant context's rule says so (`Granola: export the transcript and drop it in`).
 
 ## Step 3: read test, per installed tool
 
-Codex lists a chat's tools when the chat starts. If a tool was connected in this chat and its
-tools are not here, say so and ask the person to open a new chat and run the read test there.
+The host lists a chat's tools when the chat starts. If a tool was connected in this chat and its
+tools are not here, say so and ask the person to open a new chat (or run `/reload-plugins` in Claude Code) and run the read test there.
 Never use the tool's website instead.
 
 Call the plugin's smallest read operation yourself and report what came back in one line:

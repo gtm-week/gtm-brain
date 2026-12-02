@@ -17,6 +17,7 @@ import { readAdmin, toolKey } from "./brain.mjs";
 import { rulesFile } from "./brain-paths.mjs";
 import { daysSince, nowMs } from "./staleness.mjs";
 import { workDir } from './brain-paths.mjs';
+import { CHAT_KINDS } from "./host.mjs";
 
 export const HEADING = "Ask the source";
 const HEAD = /^##\s+Ask the source\s*$/im;
@@ -133,7 +134,7 @@ export function rowTool(row, connected) {
 /* Does a note come from the row's tool? One of its sources is that kind of tool or the named tool. */
 export function noteMatches(row, memory) {
   return (memory.source || []).some(s => {
-    const id = flat(s.kind); if (!id || id === "codex" || id === "memory" || id === "url") return false;
+    const id = flat(s.kind); if (!id || CHAT_KINDS.includes(id) || id === "memory" || id === "url") return false;
     return row.ask.names.length ? row.ask.names.some(n => id.includes(n) || n.includes(id)) : inKind(row.ask.kind, id);
   });
 }

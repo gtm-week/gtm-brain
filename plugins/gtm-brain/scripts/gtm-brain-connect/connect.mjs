@@ -8,12 +8,11 @@
 //   - Codex's own cache of the remote catalog (~/.codex/cache/remote_plugin_catalog/*.json, refreshed by
 //     the app) carries the display names, so "Wispr Flow" finds the app-... plugin that has that name.
 // Installing one: codex plugin add <id>@<marketplace>, then sign in when the app asks.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SHORT } from "../../lib/pointers.mjs";   // the connector short forms, shared with source kinds
+import { host, CHAT_KINDS } from "../../lib/host.mjs";
 import { workDir } from '../../lib/brain-paths.mjs';
 const lib = await import(new URL("../../lib/brain.mjs", import.meta.url));
 const args = process.argv.slice(2); const root = args[0] && !args[0].startsWith("--") ? args.shift() : ".";
@@ -66,47 +65,15 @@ if (args[0] === "--mark") {
   writeFileSync(wf, JSON.stringify(state, null, 1)); console.log(`${tool}: ${result}${note.length ? " · " + note.join(" ") : ""}${declined ? " (no longer declined)" : ""}`); process.exit(0);
 }
 
-/* ---------- the catalog: every plugin Codex knows, with install state and display name ---------- */
-const REMOTE = "openai-curated-remote";
-const plugins = new Map();   // id -> { id, marketplace, display, state: enabled|disabled|not installed|unknown, policy }
-const put = (id, more) => plugins.set(id, { id, marketplace: REMOTE, display: null, state: "unknown", policy: "AVAILABLE", ...(plugins.get(id) || {}), ...more });
-let listed = false;
-try {
-  // The full list runs past 1 MB (node's default buffer, ENOBUFS) once the curated catalog is listed.
-  const output = execFileSync("codex", ["plugin", "list"], { encoding: "utf8", timeout: Number(process.env.GTM_BRAIN_CODEX_TIMEOUT) || 60000, maxBuffer: 64 * 1024 * 1024 });
-  listed = true; // A successful empty list is still a successful check.
-  for (const line of output.split("\n")) {
-    const m = line.match(/^(\S+)@(\S+)\s+(installed|not installed)(?:,\s*(enabled|disabled))?/); if (!m) continue;
-    const source = line.split(/\s+/).find(w => w.startsWith("/"));   // a local marketplace prints the plugin's folder last
-    put(m[1], { marketplace: m[2], state: m[3] === "installed" ? (m[4] || "enabled") : "not installed", ...(source ? { source } : {}) });
-  }
-} catch (e) { console.error("could not run `codex plugin list`: " + e.message.split("\n")[0]); }
-// Codex's cache of the remote catalog: display names and availability, refreshed by the app itself.
-const catalogDir = process.env.GTM_BRAIN_CATALOG_DIR || join(process.env.CODEX_HOME || join(homedir(), ".codex"), "cache", "remote_plugin_catalog");
-let catalogAt = null;
-try {
-  for (const f of readdirSync(catalogDir).filter(f => f.endsWith(".json"))) {
-    let c; try { c = JSON.parse(readFileSync(join(catalogDir, f), "utf8")); } catch { continue; }
-    for (const p of c.plugins || []) if (p && p.name) put(p.name, { display: (p.release && p.release.display_name) || null, policy: p.installation_policy || p.status || "AVAILABLE", ...(plugins.has(p.name) ? {} : { state: "not installed" }) });
-    if (c.fetched_at && (!catalogAt || c.fetched_at > catalogAt)) catalogAt = c.fetched_at;
-  }
-} catch {}
-// An installed plugin the catalog cache misses keeps an opaque app-... id; its own manifest still has the name.
-const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
-const manifestName = p => {
-  try {
-    const dir = join(codexHome, "plugins", "cache", p.marketplace, p.id);
-    for (const version of readdirSync(dir)) { const m = JSON.parse(readFileSync(join(dir, version, ".codex-plugin", "plugin.json"), "utf8")); const name = m.interface?.displayName || m.displayName; if (name) return name; }
-  } catch {}
-  return null;
-};
-for (const p of plugins.values()) if (!p.display) p.display = p.id.startsWith("app-") ? manifestName(p) : p.id.replace(/-/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+/* ---------- the catalog: every plugin & MCP connector the host knows, with install state and display name ---------- */
+const h = host();
+const { listed, pluginListed, mcpListed, mcpLive, timedOut, listError, catalogAt, hasCatalogNote, plugins, officialMarketplaces, devIds, mcpServers, serverName, mcpEntry, texts: cTexts } = await h.connectors({ root });
+if (listError) console.error(listError);
 
 /* ---------- matching a tool name to a plugin ---------- */
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 // short forms people write that are not the plugin's name; the catalog still decides whether the plugin exists
-const marketplaceOnly = [REMOTE];   // where the official integrations live; bundled/runtime plugins are Codex's own
-const candidates = () => [...plugins.values()].filter(p => marketplaceOnly.includes(p.marketplace));
+const candidates = () => [...plugins.values()].filter(p => officialMarketplaces.includes(p.marketplace));
 function findPlugin(tool) {
   const k = key(tool), nk = norm(k), pool = candidates();
   if (!nk) return { plugin: null, also: [] };
@@ -123,61 +90,38 @@ function findPlugin(tool) {
   if (starts.length) { const best = prefer(starts, nk); return { plugin: best, also: starts.filter(p => p !== best) }; }
   return { plugin: null, also: [] };
 }
-// several plugins share a name: installed first, then a named id over an app-... id, then the one whose
+// several plugins share a name: installed first, official marketplace next, then a named id over an app-... id, then the one whose
 // own name (before ":" or " - ", the store's "Name: tagline" habit) is the tool name, then the shortest
 const head = s => norm(String(s || "").split(/:| - /)[0]);
-const prefer = (list, nk) => [...list].sort((a, b) => (b.state === "enabled") - (a.state === "enabled") || a.id.startsWith("app-") - b.id.startsWith("app-") || (head(b.display) === nk) - (head(a.display) === nk) || (a.display || "").length - (b.display || "").length)[0];
+const prefer = (list, nk) => [...list].sort((a, b) => (b.state === "enabled") - (a.state === "enabled") || (b.marketplace === officialMarketplaces[0]) - (a.marketplace === officialMarketplaces[0]) || a.id.startsWith("app-") - b.id.startsWith("app-") || (head(b.display) === nk) - (head(a.display) === nk) || (a.display || "").length - (b.display || "").length)[0];
 
 /* ---------- the report ---------- */
 const previous = Object.values(state);
-/* Remote MCP servers added to Codex by hand (ZYNT, Pocket): not plugins, so `codex plugin list` never names them.
-   Local command servers are left out: those are developer tools, not a GTM person's. */
-// Not a GTM person's tools, so never offered for admin.md: developer plugins and OpenAI's own helpers
-// (the catalog cache often misses the latter, so their install policy cannot tell).
-const DEV = new Set(["github", "vercel", "supabase", "data-analytics", "openai-developers", "openai-templates", "sites", "plugin-management", "work-pets", "defense-factory"]);
-const mcpServers = (() => {
-  let text; try { text = readFileSync(join(codexHome, "config.toml"), "utf8"); } catch { return []; }
-  return [...text.matchAll(/^\[mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))\]\s*\n((?:^(?!\[).*\n?)*)/gm)]
-    .filter(m => /^\s*url\s*=/m.test(m[3])).map(m => m[1] || m[2]).filter(s => !DEV.has(s) && norm(s) !== "gtmbrain");
-})();
-/* Remote MCP servers that an installed plugin brings (ZYNT's own plugin, zynt@zynt): the plugin's .mcp.json, never
-   config.toml. Only plugins from a company's own marketplace: OpenAI's marketplaces are the catalog above. */
-const serverName = new Map();   // server -> the plugin's display name ("ZYNT", not "Zynt")
-for (const p of plugins.values()) {
-  if (p.state !== "enabled" || /^openai-/.test(p.marketplace) || norm(p.id) === "gtmbrain" || DEV.has(p.id)) continue;
-  const cache = join(codexHome, "plugins", "cache", p.marketplace, p.id);
-  let dirs = []; try { dirs = readdirSync(cache).sort().reverse().map(v => join(cache, v)); } catch {}
-  if (p.source) dirs.push(p.source);
-  for (const dir of dirs) {
-    let m = {}; try { m = JSON.parse(readFileSync(join(dir, ".codex-plugin", "plugin.json"), "utf8")); } catch {}
-    let decl = m.mcpServers; if (typeof decl !== "object" || !decl) try { decl = JSON.parse(readFileSync(join(dir, typeof decl === "string" ? decl : ".mcp.json"), "utf8")); } catch { continue; }
-    const servers = decl.mcpServers || decl;
-    const remote = Object.entries(servers).filter(([s, c]) => c && typeof c === "object" && c.url && !DEV.has(s) && norm(s) !== "gtmbrain").map(([s]) => s);
-    for (const s of remote) { if (!mcpServers.includes(s)) mcpServers.push(s); serverName.set(s, m.interface?.displayName || p.display); }
-    break;
-  }
-}
-/* Codex shows no tools of a remote server it is not signed in to (`codex mcp list --json`, auth_status), so such a
-   server is not connected yet: ZYNT configured but never signed in looked installed while the chat had no ZYNT tools.
-   Asked once, only when an MCP server is on the page and `codex plugin list` answered: `codex` is a node process, and a chat start has a budget. */
-let signedOut;
-const notSignedIn = s => (signedOut ??= new Set((() => { if (!listed) return []; try { const l = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { encoding: "utf8", timeout: Number(process.env.GTM_BRAIN_CODEX_TIMEOUT) || 60000, maxBuffer: 64 * 1024 * 1024 })); return Array.isArray(l) ? l : []; } catch { return []; } })()
-  .filter(x => x && x.auth_status === "not_logged_in").map(x => x.name))).has(s);
-const loginCommand = server => server === "zynt"
-  ? "codex mcp login zynt --scopes signals:read,user:org:read,signals:write"
-  : `codex mcp login ${server}`;
-const serverStatus = s => notSignedIn(s) ? "installed, not signed in" : "installed";
-const mcpFor = tool => { const nk = norm(key(tool)); return mcpServers.find(s => norm(s).length >= 3 && nk.startsWith(norm(s))) || null; };
+const mcpFor = tool => {
+  const k = key(tool), nk = norm(k), shortId = k in SHORT && SHORT[k] ? norm(SHORT[k]) : "";
+  const exact = mcpServers.find(s => { const dn = norm(mcpEntry(s).display || ""); return norm(s) === nk || dn === nk || (shortId && (norm(s) === shortId || dn === shortId)); });
+  if (exact) return exact;
+  const prefix = mcpServers.find(s => norm(s).length >= 3 && nk.startsWith(norm(s)));
+  if (prefix) return prefix;
+  const words = k.split(/\s+/).map(norm).filter(Boolean);
+  return (words.length && mcpServers.find(s => { const d = mcpEntry(s).display || ""; return d && words.every((w, i) => norm(d.split(/[\s:.,/&-]+/)[i]) === w); })) || null;
+};
 const rows = [];
 for (const tool of admin.tools || []) {
   const { plugin: p, also } = findPlugin(tool); const prev = state[key(tool)] || {};
-  let status = !p ? "no official plugin" : p.policy === "NOT_AVAILABLE" || p.policy === "DISABLED_BY_ADMIN" ? "not available (disabled by your workspace admin)"
+  const pluginStatus = !p ? "no official plugin" : p.policy === "NOT_AVAILABLE" || p.policy === "DISABLED_BY_ADMIN" ? "not available (disabled by your workspace admin)"
     : p.state === "enabled" ? "installed" : p.state === "disabled" ? "installed, disabled" : "available, not installed";
-  // Without `codex plugin list` the install state is unknown: the last known one stands, never a guess.
-  if (!listed) status = prev.status && prev.status !== "not checked" ? prev.status : "not checked (codex plugin list failed)";
-  const server = status === "installed" ? null : mcpFor(tool); if (server) status = serverStatus(server);
-  state[key(tool)] = { ...prev, suggested: false, mcp: false, tool, plugin: server || (p ? p.id : prev.plugin || null), marketplace: p ? p.marketplace : prev.marketplace || null, display: p ? p.display : prev.display || null, status, ...(listed ? { checked_at: new Date().toISOString() } : {}) };
-  rows.push({ tool, p, also, status, test: prev.test || null, note: prev.note || "", stale: !listed && !!prev.checked_at ? prev.checked_at : null });
+  const candidate = mcpFor(tool), candidateInfo = candidate ? mcpEntry(candidate) : null;
+  const live = listed || (pluginListed && pluginStatus === "installed") || (mcpLive && !!candidate);
+  let status = pluginStatus, server = null;
+  if (!live) {
+    status = !timedOut && prev.status && !prev.status.startsWith("not checked") ? prev.status : cTexts.listFailedStatus;
+    if (mcpListed && !mcpLive && !timedOut && status !== "installed" && candidateInfo) { server = candidate; status = candidateInfo.status; }
+  } else if (candidate && (pluginStatus !== "installed" || candidateInfo.kind !== "connected")) {
+    server = candidate; status = candidateInfo.status;
+  }
+  state[key(tool)] = { ...prev, suggested: false, mcp: false, tool, plugin: server || (p ? p.id : prev.plugin || null), marketplace: p ? p.marketplace : prev.marketplace || null, display: server ? (candidateInfo?.display ?? (p ? p.display : prev.display || null)) : (p ? p.display : prev.display || null), status, ...(live ? { checked_at: new Date().toISOString() } : {}) };
+  rows.push({ tool, p, also, server, serverInfo: server ? candidateInfo : null, status, test: prev.test || null, note: prev.note || "", stale: !live && !!prev.checked_at ? prev.checked_at : null });
 }
 /* ---------- the floor: email, calendar and the CRM are suggested even before admin.md names them ----------
    Every company has all three, and without them the brain is blind. HubSpot is the CRM the course
@@ -188,17 +132,17 @@ for (const tool of admin.tools || []) {
    connect picker and the session status line show it from the very first check. Recomputed each
    run; disappears the moment admin.md names a tool that covers it. */
 if (listed) for (const k of Object.keys(state)) if (state[k] && state[k].suggested) delete state[k];
-// Connected by hand or by a plugin, and not in admin.md: on the page as they are, no APPROVE needed. Gone from config.toml or uninstalled, gone here.
-const manual = mcpServers.filter(s => !(admin.tools || []).some(t => mcpFor(t) === s));
-for (const k of Object.keys(state)) if (state[k] && state[k].mcp && !manual.some(s => key(s) === k)) delete state[k];
-for (const s of manual) state[key(s)] = { ...(state[key(s)] || {}), tool: state[key(s)]?.tool || serverName.get(s) || s.replace(/[-_]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()), plugin: s, status: serverStatus(s), mcp: true, suggested: false };
-const covered = re => rows.some(r => re.test(norm(r.tool)) || (r.p && re.test(norm(r.p.id))));
+// Connected by hand or by a plugin, and not in admin.md: on the page as they are, no APPROVE needed. Gone from config/MCP or uninstalled, gone here.
+const manual = mcpListed ? mcpServers.filter(s => !(admin.tools || []).some(t => mcpFor(t) === s)) : [];
+if (mcpListed) for (const k of Object.keys(state)) if (state[k] && state[k].mcp && !manual.some(s => key(s) === k)) delete state[k];
+for (const s of manual) { const info = mcpEntry(s); state[key(s)] = { ...(state[key(s)] || {}), tool: state[key(s)]?.tool || info.display || serverName.get(s) || s.replace(/[-_]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()), plugin: s, status: info.status, mcp: true, suggested: false }; }
+const covered = re => rows.some(r => re.test(norm(r.tool)) || (r.p && re.test(norm(r.p.id)))) || manual.some(s => { const info = mcpEntry(s); return info.kind === "connected" && re.test(norm(info.display || s)); });
 const SUGGEST = [{ re: /mail/, ids: ["gmail", "outlook-email"] }, { re: /calendar/, ids: ["google-calendar"] },
-  { re: /crm|hubspot|attio|salesforce|pipedrive|zoho|freshsales|^close$|closeio|folk|nutshell/, ids: ["hubspot", "attio"], why: p => p.id === "hubspot" ? "the CRM: the course gives you HubSpot; say so if yours is Attio" : `the CRM: ${p.display || p.id} is installed here` }];
+  { re: /crm|hubspot|attio|salesforce|pipedrive|zoho|freshsales|^close$|closeio|folk|nutshell/, ids: ["hubspot", "hubspot-sales", "attio"], why: p => /^hubspot/.test(p.id) ? "the CRM: the course gives you HubSpot; say so if yours is Attio" : `the CRM: ${p.display || p.id} is installed here` }];
 const suggested = [];
 if (listed) for (const { re, ids, why } of SUGGEST) {
   if (covered(re)) continue;
-  const pool = ids.map(id => plugins.get(id)).filter(p => p && marketplaceOnly.includes(p.marketplace) && p.policy !== "NOT_AVAILABLE" && p.policy !== "DISABLED_BY_ADMIN");
+  const pool = ids.map(id => plugins.get(id)).filter(p => p && officialMarketplaces.includes(p.marketplace) && p.policy !== "NOT_AVAILABLE" && p.policy !== "DISABLED_BY_ADMIN");
   const p = pool.find(x => x.state === "enabled") || pool[0]; if (!p) continue;
   const tool = p.display || p.id;
   const status = p.state === "enabled" ? "installed" : p.state === "disabled" ? "installed, disabled" : "available, not installed";
@@ -208,7 +152,7 @@ if (listed) for (const { re, ids, why } of SUGGEST) {
 }
 /* ---------- used in this brain: an installed plugin with a trace here is on the page, admin.md or not ----------
    A trace: a read test in chat (mark_tool), a memory that names it in tools or as its source, or a memory
-   that mentions it by name ("pulled the guests from Luma"). Codex's defaults and helpers never count.
+   that mentions it by name ("pulled the guests from Luma"). Host defaults and helpers never count.
    Recomputed each run: uninstalled, it leaves the page. */
 const brainText = (() => {
   const recs = lib.listContexts(root).flatMap(c => lib.effectiveMemories(lib.readMemories(root, c.slug)));
@@ -222,7 +166,7 @@ if (listed) {
   const taken = new Set([...rows.map(r => r.p && r.p.id), ...suggested.map(x => x.p.id)].filter(Boolean));
   for (const k of Object.keys(state)) if (state[k] && state[k].used) delete state[k].used;
   for (const p of candidates()) {
-    if (p.state !== "enabled" || taken.has(p.id) || DEV.has(p.id) || p.policy === "INSTALLED_BY_DEFAULT") continue;
+    if (p.state !== "enabled" || taken.has(p.id) || devIds.has(p.id) || p.policy === "INSTALLED_BY_DEFAULT") continue;
     const name = p.display || p.id, k = entryKey(state, name), prev = state[k] || {};
     const why = prev.test ? "used in chat" : [p.id, name].some(x => brainText.tools.has(norm(x))) ? "a memory came from it" : mentions(name) ? "mentioned in a memory" : null;
     if (!why) continue;
@@ -241,19 +185,19 @@ for (const k of Object.keys(state)) {
   state[k] = { ...s, status: "installed", api: true, used: "read through its API" };
   if (!used.some(u => norm(u.tool) === norm(s.tool))) used.push({ tool: s.tool, why: "read through its API" });
 }
-/* A tool with no plugin, no remote MCP server and no read test (a local MCP server Codex runs; GTM Brain never sees
+/* A tool with no plugin, no remote MCP server and no read test (a local MCP server the host runs; GTM Brain never sees
    another server's calls): on the page once a note names it in tools and cites a record of its own kind, so the
    data came from it. A note the person told about it cites them, not the tool, and does not count. A failed read
    test stays on the page as failed; a declined tool stays off. Recomputed each run.
    Only the notes of the person on this machine count: this file is this machine's list, and a teammate's note
-   arrives with a pull and proves their connection, not one here. A tool Codex has a plugin for follows the
+   arrives with a pull and proves their connection, not one here. A tool the host has a plugin for follows the
    plugin's state above (installed or not), never a note. */
-const CHAT = new Set(["user", "codex", "claude", "memory", "file", "url", "web", "document", "manual", "person"]);
+const CHAT = new Set([...CHAT_KINDS, "user", "memory", "file", "url", "web", "document", "manual", "person"]);
 const me = lib.currentPerson(root);
 for (const r of me ? brainText.recs.filter(r => (r.authors || []).includes(me)) : []) for (const t of r.tools || []) {
   // the server, not its tool: notes spell it server.tool, server:tool or server/tool, and one server is one row
   const base = String(t).split(/[.:/]/)[0].trim(), nb = norm(base);
-  if (nb.length < 3 || COMMON.has(nb) || DEV.has(base.toLowerCase()) || findPlugin(base).plugin) continue;
+  if (nb.length < 3 || COMMON.has(nb) || devIds.has(base.toLowerCase()) || findPlugin(base).plugin) continue;
   if (!(r.source || []).some(s => s && !CHAT.has(String(s.kind || "").toLowerCase()) && norm(s.kind).length >= 3 && (nb.startsWith(norm(s.kind)) || norm(s.kind).startsWith(nb)))) continue;
   const k = entryKey(state, base), s = state[k] || {};
   if (s.plugin || s.mcp || s.used || s.declined || s.test === "skip" || (admin.tools || []).some(a => key(a) === k)) continue;
@@ -266,27 +210,31 @@ const rowsOf = s => JSON.stringify(Object.entries(s || {}).map(([k, v]) => [k, v
 let before = null; try { before = rowsOf(JSON.parse(readFileSync(wf, "utf8"))); } catch {}
 writeFileSync(wf, JSON.stringify(state, null, 1));
 if (before !== null && before !== rowsOf(state)) { const { requestDashboardRefresh } = await import(new URL("../../lib/dashboard-refresh.mjs", import.meta.url)); requestDashboardRefresh(root, fileURLToPath(new URL("../gtm-brain-render/render.mjs", import.meta.url))); }
-console.log(`tools in admin.md: ${rows.length}${listed ? "" : " · codex plugin list failed: install state as last checked, not re-checked now"}${catalogAt ? ` · catalog as of ${lib.localDateTime(catalogAt)}` : " · no catalog cache yet (open the Codex app once)"}`);
+console.log(`tools in admin.md: ${rows.length}${listed ? "" : cTexts.listFailedHeader}${hasCatalogNote ? (catalogAt ? ` · catalog as of ${lib.localDateTime(catalogAt)}` : cTexts.noCatalog) : ""}`);
 for (const r of rows) {
   console.log(`- ${r.tool.padEnd(22)} ${r.status.padEnd(26)}${r.stale ? ` (as of ${lib.localDateTime(r.stale)})` : ""}${r.p && r.p.display && norm(r.p.display) !== norm(key(r.tool)) ? ` plugin "${r.p.display}"` : ""}${r.test ? ` read test: ${r.test}${r.note ? " (" + r.note + ")" : ""}` : ""}`);
-  if (r.status === "available, not installed" && r.p) console.log(`    install: codex plugin add ${r.p.id}@${r.p.marketplace}   (then sign in when Codex asks)`);
+  if (r.status === "available, not installed" && r.p) console.log(`    ${cTexts.installCmd(r.p)}`);
   if (r.also.length) console.log(`    also matches: ${r.also.map(p => `"${p.display}" (${p.id})`).join(", ")}; say which if the first is not it`);
   if (r.status === "no official plugin") console.log(`    fallback: export or paste; the context rule should say so`);
-  if (r.status === "installed, not signed in") console.log(`    sign in: ${loginCommand(mcpFor(r.tool))}, then open a new chat (Codex shows its tools only after that)`);
+  if (r.server && r.serverInfo && r.serverInfo.kind !== "connected") console.log(`    ${cTexts.loginCmd(r.server, r.serverInfo)}`);
 }
-// installed official plugins that admin.md does not mention: offer to add them. Codex's own defaults
+// installed official plugins that admin.md does not mention: offer to add them. Host defaults
 // (installed by default) and developer plugins are left out; they are not a GTM person's tools.
 const known = new Set(rows.map(r => r.p && r.p.id).filter(Boolean));
-const extra = candidates().filter(p => p.state === "enabled" && !known.has(p.id) && !used.some(u => norm(u.tool) === norm(p.display || p.id)) && !DEV.has(p.id) && p.policy !== "INSTALLED_BY_DEFAULT" && !mcpServers.some(m => norm(p.display).startsWith(norm(m)))).map(p => p.display || p.id);
+const extra = listed ? candidates().filter(p => p.state === "enabled" && !known.has(p.id) && !used.some(u => norm(u.tool) === norm(p.display || p.id)) && !devIds.has(p.id) && p.policy !== "INSTALLED_BY_DEFAULT" && !mcpServers.some(m => norm(p.display).startsWith(norm(m)) || norm(mcpEntry(m).display || "").startsWith(norm(p.display)))).map(p => p.display || p.id) : [];
 if (used.length) console.log(`\nused in this brain, on the dashboard, not in admin.md tools: ${used.map(u => `${u.tool} (${u.why})`).join(", ")}. Offer once to add them to the company profile (gtmb-configure workplace-change procedure).`);
-if (extra.length) console.log(`\ninstalled in Codex but not in admin.md tools: ${extra.join(", ")}. Offer to add them (gtmb-configure workplace-change procedure).`);
-for (const s of manual.filter(notSignedIn)) console.log(`\nnot signed in: ${state[key(s)].tool}. sign in: ${loginCommand(s)}, then open a new chat (Codex shows its tools only after that)`);
-const connected = manual.filter(s => !notSignedIn(s));
+if (extra.length) console.log(`\n${cTexts.extraInstalled(extra)}`);
+for (const s of manual.filter(s => mcpEntry(s).kind === "needs_auth")) console.log(`\nnot signed in: ${state[key(s)].tool}. ${cTexts.loginCmd(s, mcpEntry(s))}`);
+for (const s of manual.filter(s => !["connected", "needs_auth"].includes(mcpEntry(s).kind))) {
+  const info = mcpEntry(s);
+  console.log(`\n${info.status}: ${state[key(s)].tool}${info.repairLine ? `. ${info.repairLine}` : ""}`);
+}
+const connected = manual.filter(s => mcpEntry(s).kind === "connected");
 if (connected.length) console.log(`\nconnected as MCP servers, not in admin.md tools: ${connected.map(s => state[key(s)].tool).join(", ")}. They are on the dashboard already; offer once to add them to the company profile (gtmb-configure workplace-change procedure).`);
 for (const s of suggested) {
   if (s.declined) { console.log(`\ndeclined earlier: ${s.tool} (not offered again unless they ask)`); continue; }
   console.log(`\nsuggested (${s.why || "the pulse of the company"}, not yet in admin.md): ${s.tool}  ${s.status}`);
-  if (s.status === "available, not installed") console.log(`    install: codex plugin add ${s.p.id}@${s.p.marketplace}   (then sign in when Codex asks)`);
+  if (s.status === "available, not installed") console.log(`    ${cTexts.installCmd(s.p)}`);
 }
 const ready = rows.filter(r => r.status === "installed").length;
 console.log(`\n${ready} of ${rows.length} connected. Status line: ${rows.map(r => `${key(r.tool)} ${r.status === "installed" ? (r.test === "ok" ? "●" : "○") : "✕"}`).join("  ")}`);

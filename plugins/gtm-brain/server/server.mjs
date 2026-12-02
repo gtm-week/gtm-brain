@@ -122,7 +122,7 @@ const TOOLS = [
     inputSchema: schema({}),
     call: ({ brain }) => run(brain, "gtm-brain-render/render.mjs").then(result) },
   { name: "open_dashboard", title: "Opening the dashboard", readOnly: false,
-    description: "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address to open in the Codex pane with open_in_codex, reusing its dashboard tab. The dashboard needs no login. Never search for its address or launch Chrome. Pass the project named by the opening lines to open that project view automatically; omit in the brain’s own chat.",
+    description: host().texts.openDashboardDesc(),
     inputSchema: schema({ project: PROJECT }),
     async call({ brain, project }) {
       const pe = projectError(brain, project); if (pe) return pe;
@@ -151,7 +151,7 @@ const TOOLS = [
       return candidates !== undefined && !name ? text("name is required with candidates", true) : run(brain, "gtm-brain-entities/entities.mjs", [...(name !== undefined ? ["--who", name] : []), ...(candidates !== undefined ? ["--candidates", JSON.stringify(candidates)] : []), ...(limit !== undefined ? ["--limit", String(limit)] : [])]).then(result);
     } },
   { name: "check_tools", title: "Checking the tools", readOnly: false,
-    description: "Check each tool named in brain/admin.md against the installed Codex plugins: installed, available (with the install command), or no official plugin; and list installed plugins the admin does not mention. Writes work/tools.json.",
+    description: host().texts.checkToolsDesc(),
     inputSchema: schema({}),
     call: ({ brain }) => run(brain, "gtm-brain-connect/connect.mjs", ["--check"], { timeout: 30000, env: { GTM_BRAIN_CODEX_TIMEOUT: "20000" } }).then(result) },
   { name: "mark_tool", title: "Recording a tool check", readOnly: false,
@@ -171,7 +171,7 @@ const TOOLS = [
     inputSchema: schema({ name: str("The repository name; default <company>-brain") }),
     call: ({ brain, name }) => run(brain, "gtm-brain-share/share.mjs", name ? ["--name", String(name)] : [], { timeout: 120000 }).then(result) },
   { name: "save", title: "Saving", readOnly: false,
-    description: "Keep every change in the brain folder that no GTM Brain tool wrote: files Codex created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",
+    description: host().texts.saveDesc(),
     inputSchema: schema({ message: str("One line, what changed: e.g. notes: pipeline (3), marketing (1)"), scope: str("all (default) | covers: only brain/contexts/*/context.md, for the scheduled run", { enum: ["all", "covers"] }),
       placed: { type: "array", maxItems: 50, description: "Every new file or folder you put somewhere: its path, the RULES.md row you followed and why, in a few words. Kept in history, so \"why is this here\" has an answer later. A file already saved can be given alone.", items: { type: "object", properties: { path: str("Path inside the brain folder, e.g. projects/berlin-event/speakers/anna-lee/"), row: { type: "integer", minimum: 1, description: "The RULES.md row number; leave out when no row fits and the person said where" }, why: str("Why there, in a few words, e.g. speaker graphic for the Berlin event") }, required: ["path", "why"], additionalProperties: false } } }),
     async call({ brain, message, scope, placed }) {
@@ -193,7 +193,7 @@ const TOOLS = [
     inputSchema: schema({ path: str("Path inside the brain folder") }),
     call: async ({ brain, path }) => text(whyHere(brain, path)) },
   { name: "check_environment", title: "Checking the machine", readOnly: true, noBrain: true,
-    description: "What this machine has: node, codex (version, signed in or not), git, and what the folder is (a brain, empty, or something else). Call this instead of running version or login commands in the shell; it is the only check needed before setup. An existing brain also returns its saved onboarding state and continuation instructions.",
+    description: host().texts.checkEnvironmentDesc(),
     inputSchema: schema({ folder: str("The folder the person is in (absolute path); optional") }, []),
     async call({ folder, brain }) {
       const sh = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 15000, env: process.env }, (e, out, err) => res(e ? null : String(out || err || "").trim().split("\n")[0])));
@@ -212,7 +212,7 @@ const TOOLS = [
       owner: str("Full Name <email> of the person you work for"), team: str("Teammates as Full Name <email>, comma separated; empty for none"),
       tools: str("Tools in use, comma separated, e.g. Attio (CRM), Gmail, Granola"),
       company_rule: str("Optional standing rule for Our company (our own organization)"), strategy: str("Optional standing rule for Strategy"), market: str("Optional standing rule for Market"), icp: str("Optional standing rule for Target customers"), offer: str("Optional standing rule for Our offer"),
-      dashboard: str("always (default) | on-demand; either way the dashboard opens in the Codex pane when someone asks", { enum: ["always", "on-demand"] })
+      dashboard: str(host().texts.setupBrainDashboardDesc(), { enum: ["always", "on-demand"] })
     }, ["folder", "company", "one_liner", "owner"]),
     call: ({ folder, company, one_liner, owner, team, tools, company_rule, strategy, market, icp, offer, dashboard }) => run(resolve(folder), "gtm-brain-setup/setup.sh", [
       "--company", company, "--one-liner", one_liner, "--owner", owner, ...(team ? ["--team", team] : []), ...(tools ? ["--tools", tools] : []),
@@ -228,11 +228,11 @@ const TOOLS = [
     inputSchema: schema({ slug: str("The project's slug") }, ["brain", "slug"]),
     call: ({ brain, slug }) => run(brain, "gtmb-project/project.mjs", ["--unlink", slug]).then(result) },
   { name: "list_projects", title: "Listing the projects", readOnly: true,
-    description: "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to also read existing Codex projects through the host's project/list API. Returns catalog coverage (complete, partial or unavailable); candidates are not capture consent. No project files or conversations are imported.",
-    inputSchema: schema({ include_available: { type: "boolean", description: "Also list existing Codex projects as candidates to follow; read-only, with an explicit unavailable fallback on older hosts." } }),
+    description: host().texts.listProjectsDesc(),
+    inputSchema: schema({ include_available: { type: "boolean", description: host().texts.listProjectsAvailableDesc() } }),
     call: ({ brain, include_available }) => run(brain, "gtmb-project/project.mjs", ["--list", ...(include_available ? ["--available"] : [])]).then(result) },
   { name: "skill", title: "Your skills", readOnly: false,
-    description: "A person's own Codex skills, kept in this brain's .agents/skills (shared with the brain, untouched by updates, shown in Codex as /gtm-brain-<name> after the app is quit and reopened). action create writes one from a title, an English description of at most 200 characters and the body (the steps another chat follows); list shows the brain's own and the shipped ones; install fetches a skill folder from a GitHub repo path; remove deletes one. Confirm the draft with the person before create. Never write skill files by hand or with Codex's skill creator in a brain.",
+    description: host().texts.skillDesc(),
     inputSchema: schema({ action: str("What to do", { enum: ["create", "list", "install", "remove"] }), title: str("create/install: the skill's title; its id is gtm-brain-<slug of the title>"), description: str("create: one English sentence, what it does and when it applies, at most 200 characters"), body: str("create: the instructions another chat follows, Markdown"), repo: str("install: owner/repo on GitHub"), path: str("install: the skill folder's path inside the repo"), ref: str("install: branch or tag, default main"), id: str("remove: the skill id, gtm-brain-<name>"), by: str("The current person's handle") }, ["brain", "action"]),
     call: ({ brain, action, title, description, body, repo, path, ref, id, by }) => {
       const args = action === "list" ? ["--list"] : action === "remove" ? ["--remove", String(id || "")] : action === "install" ? ["--install", "--repo", String(repo || ""), "--path", String(path || ""), ...(ref ? ["--ref", ref] : []), ...(title ? ["--title", title] : [])] : ["--create", "--title", String(title || ""), "--description", String(description || ""), "--body", String(body || "")];
@@ -279,9 +279,9 @@ const TOOLS = [
     inputSchema: schema({ action: str("What to do", { enum: ["create", "list", "show", "update", "remove"] }), title: str("see document"), applies_to: strs("see document"), body: str("see document"), file: str("see document"), status: str("see document", { enum: ["draft", "approved"] }), slug: str("the document's slug"), by: str("The current person's handle") }, ["brain", "action"]),
     call: args => byName("document").call({ ...args, ref: args.slug }) },
   { name: "list_brains", title: "Listing the brains on this machine", readOnly: true, noBrain: true,
-    description: "The company brains this machine has opened (path and company), for linking a folder to one. Empty when none was opened yet in this Codex.",
+    description: host().texts.listBrainsDesc(),
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    call: () => { const b = lib.knownBrains(); return text(b.length ? b.map(x => `${x.company}: ${x.path} (last opened ${x.lastOpened.slice(0, 10)})`).join("\n") : "no brain known on this machine yet: open the brain folder in Codex once, or give its path."); } },
+    call: () => { const b = lib.knownBrains(); return text(b.length ? b.map(x => `${x.company}: ${x.path} (last opened ${x.lastOpened.slice(0, 10)})`).join("\n") : host().texts.listBrainsEmpty()); } },
   { name: "interact", title: "Doing it and recording it", readOnly: false,
     description: "Run one of this company's own interactions (list_objects shows them) in two calls: check, act, then record. The first call checks the inputs and writes nothing: it returns the refusal rule and exactly what to do in the connector. Do that with the connector's own tools, then call interact again with the same name and params plus outcome: done with refs (the record ids or links the connector returned) records the note the interaction prescribes with those refs as its sources; failed with error records a failure note. An interaction with nothing to do in a connector records at once. Never a plugin tool's name: call those directly. Never Computer Use for the connector step.",
     inputSchema: schema({ by: str("The current person's confirmed handle, name or email"), name: str("The interaction's name, from list_objects"), params: { type: "object", description: "The interaction's inputs; the same on the second call", additionalProperties: true },
@@ -647,7 +647,7 @@ async function opening(args) {
 const READ_OPENING = 2500;
 const SAVING = /\n--- The saving rules for this chat ---\n[\s\S]*?\n---(?=\n|$)/;
 const heldOpening = new Map();
-const READ_KEEPS = /^(GTM Brain chat start|brain: |project: |questions waiting|Today is|Before the first question)/;
+const READ_KEEPS = /^(GTM Brain chat start|brain: |project: |questions waiting|Today is|Before the first question|Skills: )/;
 function splitOpening(args, tool, start) {
   const key = isBrain(args.brain) ? `${resolve(args.brain)}\t${typeof args.project === "string" ? args.project : ""}` : "";
   if (start && tool.readOnly && !(tool.name === "query" && args.object === "status")) {   // a status read asks for all of it

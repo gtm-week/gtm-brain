@@ -22,8 +22,8 @@ if [ -n "$project" ]; then
   company="$(node -e 'const l=await import(process.argv[1]);console.log((l.readAdmin(process.argv[2])||{}).company||"")' "$P/lib/brain.mjs" "$root" 2>/dev/null)"
   echo "PROJECT $project of the $company brain at $root. Pass brain: $root and project: $project in every GTM Brain tool call. Say \"$project\" to the person, never the path."
   echo "This linked folder is one working project. For new subprojects or a workspace hierarchy, propose separate folders in $root/projects/ through /gtmb-project. Do not scaffold a brain or nested GTM Brain projects here; preserve ordinary application directories and existing files."
-  # A teammate's skill arrives through git; the link into this project is made here, once per session start.
-  node -e 'const u=await import(process.argv[1]);u.reconcileProjectSkills(process.argv[2],process.argv[3])' "$P/lib/user-skills.mjs" "$root" "$project" 2>/dev/null || true
+  # A teammate's skill arrives through git; the link into this project and host skill mirror are updated once per session start.
+  node -e 'const u=await import(process.argv[1]);u.reconcileBrainSkills(process.argv[2]);u.reconcileProjectSkills(process.argv[2],process.argv[3])' "$P/lib/user-skills.mjs" "$root" "$project" 2>/dev/null || true
 fi
 # Both the empty-folder and brain branches emit the same authored policy.
 interaction_policy() {
@@ -84,6 +84,7 @@ if [ -n "$P" ] && [ -f "$P/lib/brain.mjs" ] && [ -d "$root/.githooks" ]; then
   git -C "$root" config gtm-os.lib "$P/lib/brain.mjs" 2>/dev/null || true
 fi
 command -v node >/dev/null 2>&1 || { echo "brain: $(basename "$root") (node not found; skills unavailable)"; exit 0; }
+[ -z "$project" ] && node -e 'const u=await import(process.argv[1]);u.reconcileBrainSkills(process.argv[2])' "$P/lib/user-skills.mjs" "$root" 2>/dev/null || true
 # Maintenance owns network checks and rendering outside the foreground hook.
 P="${PLUGIN_ROOT:-}"
 node "$P/session/session-maintenance.mjs" "$root" --start "$project" >/dev/null 2>&1 || true
