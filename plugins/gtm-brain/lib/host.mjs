@@ -7,12 +7,14 @@
      node host.mjs text <key> [args...]          one host-specific line, empty when the host has none
      node host.mjs can <compile|update-check>    exit 0 when this machine can
      node host.mjs rulebook <dir>                exit 0 when the host loads <dir>/AGENTS.md by itself
-   Depends on nothing in lib/, so lib/brain.mjs can import it. */
+     node host.mjs compile <cmd|name|validate>   compile runner command, display name, or arg validation
+   Depends only on lib/brain-paths.mjs, so lib/brain.mjs can import it. */
 import { existsSync, readFileSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
+import { workName } from "./brain-paths.mjs";
 
 // Existing schedules and host configurations keep working after the product rename.
 // An explicitly supplied new setting wins; this changes only the child process environment.
@@ -38,6 +40,47 @@ export function hostId(env = process.env) {
 const cli = (cmd, args) => JSON.parse(execFileSync(cmd, args, { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024 }));
 const onPath = cmd => (process.env.PATH || "").split(delimiter).some(d => d && existsSync(join(d, cmd)));
 const real = p => { try { return realpathSync(p); } catch { return p; } };
+const PLUGIN_ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+const shQuote = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+function resolvedSchedulePath(cmd, env = process.env) {
+  const dirs = [];
+  const add = d => { if (d && !dirs.includes(d)) dirs.push(d); };
+  for (const d of (env.PATH || "").split(delimiter)) if (d && existsSync(join(d, cmd))) { add(d); break; }
+  add(join(env.HOME || homedir(), ".local", "bin"));
+  add(dirname(process.execPath));
+  for (const d of ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]) add(d);
+  return dirs.join(delimiter);
+}
+const claudeHelpCache = new Map();
+function claudeSupportsPermissionPrompts(env = process.env) {
+  const dir = (env.PATH || "").split(delimiter).find(d => d && existsSync(join(d, "claude")));
+  if (!dir) return false;
+  const bin = join(dir, "claude");
+  let key = bin;
+  try { const st = statSync(bin); key = `${real(bin)}:${st.mtimeMs}:${st.size}`; } catch {}
+  if (claudeHelpCache.has(key)) return claudeHelpCache.get(key);
+  let ok = false;
+  try {
+    const help = execFileSync(bin, ["--help"], { encoding: "utf8", timeout: 2000, maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    ok = /(?:^|\s)--permission-prompts\b/.test(help);
+  } catch {}
+  claudeHelpCache.set(key, ok);
+  return ok;
+}
+const SCHEDULE_PROMPT_DEFAULT = "Run the gtmb-sync skill as the scheduled run: compile every context whose summary is behind with by: schedule, render the dashboard. Do nothing else.";
+const cronEntry = (cmd, envPrefix, root = ".", pluginRoot = PLUGIN_ROOT) => {
+  const r = root === "<brain>" ? "<brain>" : resolve(root);
+  const w = join(r, workName(r));
+  return `0 20 * * 0 mkdir -p ${shQuote(w)} && PATH=${shQuote(resolvedSchedulePath(cmd))} ${envPrefix}/bin/bash ${shQuote(join(pluginRoot, "scripts/gtm-brain-schedule/scheduled-run.sh"))} ${shQuote(r)} >> ${shQuote(join(w, "compile.log"))} 2>&1`;
+};
+const formatScheduleNotice = (where, stepsFn, opts = {}) => {
+  const o = typeof opts === "string" ? { root: opts } : (opts || {});
+  const root = o.root || ".", what = o.what || "out-of-date topics", why = o.why || "no weekly summary run is set up", last = o.last || "";
+  const prompt = o.prompt || SCHEDULE_PROMPT_DEFAULT, bgScript = o.bgScript || join(PLUGIN_ROOT, "scripts/gtm-brain-compile/background-compile.sh");
+  const steps = stepsFn({ root, prompt, last });
+  return `Summaries behind: ${what}; ${why}. After answering the person's request, ask this once, ${where}, and do nothing about it before the answer: "These summaries are out of date: ${what}, because ${why}. What should I do?" Options: 1) Compile them now and set up the weekly run (recommended) 2) Only compile them now. On 1 or 2, run GTM_BRAIN_COMPILE_DELAY=0 bash "${bgScript}" "${root}" and say the summaries are updating. On 1, also give these steps: ${steps}`;
+};
+const withZeroUsage = res => ({ ...res, usage: res.usage || { input: 0, cached: 0, output: 0 } });
 const claudeHome = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
 const claudeConfigFile = (env = process.env) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, ".claude.json") : join(env.HOME || homedir(), ".claude.json");
 
@@ -218,7 +261,7 @@ const ADAPTERS = {
       },
     },
     // The Codex app always has its own runner: unchanged from before hosts existed.
-    compiles: () => true,
+    compiles: () => ADAPTERS.codex.compile.available(),
     newChatLink: (path, prompt) => `codex://threads/new?path=${encodeURIComponent(path)}&prompt=${encodeURIComponent(prompt)}`,
     updateCheck: () => onPath("codex"),
     // A rollout file per thread, sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl, whose first line names its cwd.
@@ -276,27 +319,61 @@ const ADAPTERS = {
         }
         return out;
       },
+      formatInput: prompt => prompt,
       // One bounded run with no tools, no plugins and no rulebook: the prompt is the whole input.
       command(home = process.env.CODEX_HOME || join(homedir(), ".codex")) {
         const { slim, keys } = codexConfig(home);
         return { cmd: "codex", args: ["exec", "--json", "--ephemeral", "-s", "read-only", "--skip-git-repo-check", ...(slim ? ["--ignore-user-config", "-c", "project_doc_max_bytes=0", ...keys.flatMap(([k, v]) => ["-c", `${k}=${v}`])] : []), "-"] };
       },
       parse(stdout) {
-        const usage = { input: 0, cached: 0, output: 0 }; let text = "", error = "";
+        const usage = { input: 0, cached: 0, output: 0 }; let text = "", error = "", thread = null, turns = 0;
+        const raw = [];
         for (const line of String(stdout).split("\n")) {
-          let e; try { e = JSON.parse(line); } catch { continue; }
+          let e; try { e = JSON.parse(line); } catch { if (line.trim()) raw.push(line); continue; }
           if (e.type === "error" && e.message) error = e.message;
           if (e.type === "turn.failed") error = e.error?.message || error || "turn failed";
-          if (e.type === "turn.completed" && e.usage) { usage.input += e.usage.input_tokens || 0; usage.cached += e.usage.cached_input_tokens || 0; usage.output += e.usage.output_tokens || 0; }
+          if (e.type === "thread.started" && e.thread_id) thread = e.thread_id;
+          if (e.type === "turn.completed" && e.usage) { turns++; usage.input += e.usage.input_tokens || 0; usage.cached += e.usage.cached_input_tokens || 0; usage.output += e.usage.output_tokens || 0; }
           if (e.type === "item.completed" && e.item?.type === "agent_message" && e.item.text) text = e.item.text;
         }
-        return { text, usage, error };
+        return { text, usage, error, thread, turns, raw };
       },
       // Signed in? Checked before any chat is read, so a signed-out machine costs nothing and says why.
       preflight() {
         try { execFileSync("codex", ["login", "status"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] }); return null; }
         catch (e) { return e.code === "ENOENT" ? { missing: true, detail: "codex not found" } : { detail: String(e.stderr || e.stdout || e.message).trim().split("\n")[0] || "codex login status failed" }; }
       },
+    },
+    compile: {
+      available: () => true,
+      formatInput: prompt => prompt,
+      command(pluginRoot = PLUGIN_ROOT, by = "schedule", keys, opts = {}) {
+        if (opts?.connectors) {
+          return { cmd: "codex", args: ["exec", "-s", "workspace-write", "--skip-git-repo-check", "-"] };
+        }
+        const cfg = codexConfig(process.env.CODEX_HOME || join(homedir(), ".codex"));
+        const slim = opts?.slim !== false && !process.env.GTM_BRAIN_COMPILE_FULL_CONFIG && cfg.slim;
+        const args = ["exec", "--json", "-s", "workspace-write", "--skip-git-repo-check"];
+        if (slim) {
+          const useKeys = Array.isArray(keys) ? keys : cfg.keys;
+          args.push(
+            "--ignore-user-config",
+            "-c", 'mcp_servers.gtm_brain.command="node"',
+            "-c", `mcp_servers.gtm_brain.args=[${JSON.stringify(join(pluginRoot, "server/server.mjs"))}]`,
+            "-c", `mcp_servers.gtm_brain.cwd=${JSON.stringify(pluginRoot)}`,
+            "-c", `mcp_servers.gtm_brain.env={GTM_BRAIN_RUN=${JSON.stringify(by)},GTM_BRAIN_TOOLSET="compile"}`,
+            "-c", "mcp_servers.gtm_brain.tool_timeout_sec=600",
+            "-c", "project_doc_max_bytes=0",
+          );
+          for (const [k, v] of useKeys) if (v) args.push("-c", `${k}=${v}`);
+        } else {
+          args.push("--dangerously-bypass-hook-trust");
+        }
+        args.push("-");
+        return { cmd: "codex", args };
+      },
+      validateArgs: args => Array.isArray(args) && args.length > 0 && args[0] === "exec" && args.at(-1) === "-",
+      parseUsage: stdout => withZeroUsage(ADAPTERS.codex.capture.parse(stdout)),
     },
     // Where GTM Brain is installed from and which version is installed, as the host's plugin manager reports it.
     plugin: {
@@ -351,6 +428,18 @@ const ADAPTERS = {
       // what open_dashboard's own description says in every chat (reuse the tab, no login, never Chrome or a search) is not said again here
       dashboardOpened: url => `Dashboard: ${url}  Open it in the in-app browser using open_in_codex with target {type: "browser", url: this exact address}. If the host cannot open the pane, give the URL as a link.`,
       chats: () => "Never switch this chat to another Codex thread and never open one for the person. When another thread is worth checking (the summary run, a scheduled run, an onboarding run, the chat a memory came from as its codex: source), say it in one line and give its link, codex://threads/<id>; the click is theirs. Agents you delegate to report back here.",
+      threadRef: id => `codex://threads/${id}`,
+      scheduleCron: (root = ".", pluginRoot = PLUGIN_ROOT) => cronEntry("codex", "", root, pluginRoot),
+      scheduleGuide(opts = {}) {
+        const o = typeof opts === "string" ? { root: opts } : (opts || {});
+        const root = o.root || ".", pluginRoot = o.pluginRoot || PLUGIN_ROOT, prompt = o.prompt || SCHEDULE_PROMPT_DEFAULT, last = o.last || "";
+        return `in the Codex app, this project, Scheduled tasks, new task, "run in the local project", weekly Sunday 20:00, prompt "${prompt}"${last ? "; first open Scheduled tasks and check the existing task's last run" : ""}. Or OS cron/launchd (${join(pluginRoot, "scripts/gtm-brain-schedule/launchd.plist.example")}): ${ADAPTERS.codex.texts.scheduleCron(root, pluginRoot)}. Never create or change a scheduled task yourself.`;
+      },
+      scheduleNotice: (opts = {}) => formatScheduleNotice(
+        ADAPTERS.codex.nativeQuestions() ? "in Codex's question box (request_user_input)" : "as plain chat text with the two numbered options, then end the turn",
+        ({ prompt, last }) => `in the Codex app, this project, Scheduled tasks, new task, "run in the local project", weekly Sunday 20:00, prompt "${prompt}"${last ? "; first open Scheduled tasks and check the existing task's last run" : ""}. Never create or change a scheduled task yourself.`,
+        opts,
+      ),
       toolsUnchecked: () => "tools: not checked yet in this Codex. Say: connect my tools.",
       rulebook: () => "",
       foreign: () => "Files under .claude belong to Claude and are off limits, reads included. To import what Claude knows, have Claude read IMPORT.md from the GTM Brain repository (or run the plugin gtm-brain-export skill with claude -p); it writes ~/.gtm-brain/handoff.md, and the gtmb-start skill reads that.",
@@ -498,8 +587,8 @@ const ADAPTERS = {
         return { status: "ok", projects };
       },
     },
-    // No Claude Code runner for summaries yet: Codex runs them when it is installed on this machine.
-    compiles: () => onPath("codex"),
+    // Claude Code runs summaries directly via claude -p with the gtm_brain MCP server.
+    compiles: () => ADAPTERS.claude.compile.available(),
     // Prefilled, not sent: the person presses Enter (claude-cli://open, Claude Code 2.1+).
     newChatLink: (path, prompt) => `claude-cli://open?q=${encodeURIComponent(prompt)}&cwd=${encodeURIComponent(path)}`,
     updateCheck: () => onPath("claude"),
@@ -548,14 +637,108 @@ const ADAPTERS = {
         }
         return out;
       },
+      formatInput: prompt => prompt,
       command: () => ({ cmd: "claude", args: ["-p", "--output-format", "json", "--strict-mcp-config", "--tools", "", "--no-session-persistence"] }),
       parse(stdout) {
+        const text = String(stdout || "");
+        const trimmed = text.trim();
+        const fromObj = r => {
+          const u = r?.usage || {};
+          const hasUsage = r && typeof r === "object" && "usage" in r && r.usage && typeof r.usage === "object";
+          const usage = hasUsage ? {
+            input: (Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0),
+            cached: Number(u.cache_read_input_tokens) || 0,
+            output: Number(u.output_tokens) || 0,
+          } : null;
+          const hasResult = hasUsage || Boolean(r?.result) || Boolean(r?.session_id) || r?.type === "result";
+          const turns = Number.isFinite(Number(r?.num_turns)) ? Number(r.num_turns) : (r?.is_error ? 0 : (hasResult ? 1 : 0));
+          const thread = typeof r?.session_id === "string" && r.session_id.trim() ? r.session_id.trim() : null;
+          return {
+            text: r?.is_error ? "" : String(r?.result || ""),
+            usage,
+            error: r?.is_error ? String(r?.result || "the run failed") : "",
+            thread,
+            turns,
+            raw: [],
+          };
+        };
         try {
-          const r = JSON.parse(String(stdout).trim()), u = r.usage || {};
-          return { text: r.is_error ? "" : String(r.result || ""), usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 }, error: r.is_error ? String(r.result || "the run failed") : "" };
-        } catch { return { text: "", usage: null, error: String(stdout).trim().split("\n").slice(-1)[0] || "" }; }
+          const r = JSON.parse(trimmed);
+          if (r && typeof r === "object" && !Array.isArray(r)) return fromObj(r);
+        } catch {}
+        const raw = [];
+        let obj = null;
+        for (const line of text.split("\n")) {
+          const t = line.trim();
+          if (!t) continue;
+          try {
+            const parsed = JSON.parse(t);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) { obj = parsed; continue; }
+          } catch {}
+          raw.push(line);
+        }
+        if (obj) return { ...fromObj(obj), raw };
+        const a = trimmed.indexOf("{"), b = trimmed.lastIndexOf("}");
+        if (a >= 0 && b > a) {
+          try {
+            const parsed = JSON.parse(trimmed.slice(a, b + 1));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              const outside = (trimmed.slice(0, a) + "\n" + trimmed.slice(b + 1)).split("\n").filter(l => l.trim());
+              return { ...fromObj(parsed), raw: outside };
+            }
+          } catch {}
+        }
+        return { text: "", usage: null, error: raw.map(l => l.trim()).filter(Boolean).slice(-1)[0] || "", thread: null, turns: 0, raw };
       },
       preflight: () => (onPath("claude") ? null : { missing: true, detail: "claude not found" }),
+    },
+    compile: {
+      available: () => onPath("claude"),
+      formatInput: prompt => prompt,
+      command(pluginRoot = PLUGIN_ROOT, by = "schedule", _keys, opts = {}) {
+        const args = ["-p", "--no-session-persistence", "--permission-mode", "dontAsk"];
+        if (opts?.probe !== false && claudeSupportsPermissionPrompts()) args.push("--permission-prompts", "none");
+        if (!opts?.connectors) {
+          const mcpConfig = JSON.stringify({
+            mcpServers: {
+              gtm_brain: {
+                command: "node",
+                args: [join(pluginRoot, "server/server.mjs")],
+                env: { GTM_BRAIN_HOST: "claude", GTM_BRAIN_RUN: by, GTM_BRAIN_TOOLSET: "compile" },
+              },
+            },
+          });
+          args.push("--output-format", "json", "--strict-mcp-config", "--mcp-config", mcpConfig, "--allowedTools", "mcp__gtm_brain__*");
+        }
+        return { cmd: "claude", args };
+      },
+      validateArgs(args) {
+        if (!Array.isArray(args) || !args.length) return false;
+        const forbidden = new Set(["--bare", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"]);
+        if (args.some(a => forbidden.has(a) || /(?:^|=)bypassPermissions$/.test(String(a)))) return false;
+        if (!args.includes("-p") && !args.includes("--print")) return false;
+        if (!args.includes("--no-session-persistence")) return false;
+        if (!args.includes("--strict-mcp-config")) return false;
+        const outIdx = args.indexOf("--output-format");
+        if (outIdx < 0 || args[outIdx + 1] !== "json") return false;
+        const modeIdx = args.indexOf("--permission-mode");
+        if (modeIdx < 0 || args[modeIdx + 1] !== "dontAsk") return false;
+        const ppIdx = args.indexOf("--permission-prompts");
+        if (ppIdx >= 0 && !["none", "host"].includes(args[ppIdx + 1])) return false;
+        const allowIdx = args.indexOf("--allowedTools");
+        if (allowIdx < 0 || args[allowIdx + 1] !== "mcp__gtm_brain__*") return false;
+        const mcpIdx = args.indexOf("--mcp-config");
+        if (mcpIdx < 0 || !args[mcpIdx + 1]) return false;
+        try {
+          const cfg = JSON.parse(args[mcpIdx + 1]);
+          const srv = cfg?.mcpServers?.gtm_brain;
+          if (!srv || Object.keys(cfg.mcpServers).length !== 1) return false;
+          if (!Array.isArray(srv.args) || !String(srv.args[0] || "").endsWith("server/server.mjs")) return false;
+          if (srv.env?.GTM_BRAIN_HOST !== "claude" || !srv.env?.GTM_BRAIN_RUN || srv.env?.GTM_BRAIN_TOOLSET !== "compile") return false;
+        } catch { return false; }
+        return true;
+      },
+      parseUsage: stdout => withZeroUsage(ADAPTERS.claude.capture.parse(stdout)),
     },
     plugin: {
       home: () => claudeHome(),
@@ -570,7 +753,7 @@ const ADAPTERS = {
       updateScript: "update-claude.mjs",
     },
     // Claude Code reads CLAUDE.md; the brain's carries the @AGENTS.md import (lib.ensureRulebookShim).
-    scheduledTasks: false,
+    scheduledTasks: true,
     nativeQuestions: () => false,
     rulebookLoaded: dir => { try { return /^@AGENTS\.md\s*$/m.test(readFileSync(join(dir, "CLAUDE.md"), "utf8")); } catch { return false; } },
     texts: {
@@ -603,6 +786,20 @@ const ADAPTERS = {
       dashboardOnDemand: url => `Dashboard: ${url} (this brain opens it on demand: only when someone asks, as a link for the browser; admin.md dashboard: on-demand).`,
       dashboardOpened: url => `Dashboard: ${url}  Give the person this exact address as a link to open in their browser. This local page needs no login. Open it yourself (open on macOS) only when they ask you to. Never use Computer Use or web search for the dashboard.`,
       chats: () => "Each chat is a Claude Code session; a memory saved here names it as its claude:<session id> source. To revisit one, the person runs claude --resume <id> in this folder; never resume or open another session yourself. Agents you delegate to report back here.",
+      threadRef: id => `claude --resume ${id}`,
+      scheduleCron: (root = ".", pluginRoot = PLUGIN_ROOT) => cronEntry("claude", "GTM_BRAIN_HOST=claude ", root, pluginRoot),
+      scheduleGuide(opts = {}) {
+        const o = typeof opts === "string" ? { root: opts } : (opts || {});
+        const root = o.root || ".", pluginRoot = o.pluginRoot || PLUGIN_ROOT, prompt = o.prompt || SCHEDULE_PROMPT_DEFAULT, last = o.last || "";
+        const cronLine = ADAPTERS.claude.texts.scheduleCron(root, pluginRoot);
+        const folderLabel = root === "." ? "the local brain folder" : root;
+        return `Option A (Claude Desktop): Scheduled -> New scheduled task on the local brain folder (${folderLabel}) with Automatically approve, weekly Sunday 20:00, prompt "${prompt}"${last ? "; first check the existing task's last run" : ""} (note: CLI /loop and CronCreate are in-session only, and cloud scheduled tasks run on fresh clones without local brain files). Option B (Linux, CLI-only, or closed app): OS cron or macOS launchd (${join(pluginRoot, "scripts/gtm-brain-schedule/launchd.plist.example")} with private log $HOME/Library/Logs/gtm-brain-compile.log). Exact cron entry (embedding resolved PATH and private log under ${workName(root === "." ? resolve(".") : root)}/, show first and install only after explicit confirmation): ${cronLine}. Never create or change a scheduled task without explicit confirmation.`;
+      },
+      scheduleNotice: (opts = {}) => formatScheduleNotice(
+        "with ask_person (or as plain chat text with the two numbered options, then end the turn)",
+        ({ root, prompt, last }) => ADAPTERS.claude.texts.scheduleGuide({ root, prompt, last }),
+        opts,
+      ),
       toolsUnchecked: () => "tools: not checked yet in this Claude Code session. Say: connect my tools.",
       foreign: () => "Files under .codex belong to Codex and are off limits, reads included.",
       // The plugin was updated while this chat was open: the host replaced this version's folder, so this server has no scripts left to run.
@@ -691,10 +888,24 @@ const ADAPTERS = {
 
 export function host(env = process.env) { const id = hostId(env); return { id, ...ADAPTERS[id] }; }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(resolve(process.argv[1]))) {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "text") { const f = host().texts[args[0]]; if (!f) process.exit(2); const t = f(...args.slice(1)); if (t) console.log(t); }
   else if (cmd === "can") process.exit(({ compile: host().compiles, "update-check": host().updateCheck }[args[0]] || (() => false))() ? 0 : 1);
   else if (cmd === "rulebook") process.exit(host().rulebookLoaded(args[0] || ".") ? 0 : 1);
-  else { console.error("usage: host.mjs text <key> [args] | can <compile|update-check> | rulebook <dir>"); process.exit(2); }
+  else if (cmd === "compile") {
+    const sub = args[0];
+    if (sub === "cmd") console.log(host().compile.command(PLUGIN_ROOT, "schedule", undefined, { probe: false }).cmd);
+    else if (sub === "name") console.log(host().capture.name);
+    else if (sub === "validate") {
+      const file = args[1];
+      if (!file) process.exit(2);
+      let buf; try { buf = readFileSync(file, "utf8"); } catch { process.exit(1); }
+      const argv = buf.split("\0");
+      if (argv.at(-1) === "") argv.pop();
+      const ok = host().compile.validateArgs ? host().compile.validateArgs(argv) : argv.length > 0;
+      process.exit(ok ? 0 : 1);
+    } else process.exit(2);
+  }
+  else { console.error("usage: host.mjs text <key> [args] | can <compile|update-check> | rulebook <dir> | compile <cmd|name|validate>"); process.exit(2); }
 }

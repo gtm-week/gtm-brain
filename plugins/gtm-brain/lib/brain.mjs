@@ -1403,7 +1403,7 @@ export function recordRunThread(root, kind, input) {
   let i = input; if (typeof input === "string") { try { i = JSON.parse(input || "{}"); } catch { i = {}; } }
   const id = i && typeof i.session_id === "string" ? i.session_id.trim() : "";
   if (!id || !RUN_KINDS.includes(kind)) return null;
-  logActivity(root, "run", `${kind} ${THREAD_URL(id)}`);
+  logActivity(root, "run", `${kind} ${host().texts.threadRef(id)}`);
   if (kind === "dashboard") return { kind, thread: id };
   mkdirSync(workDir(root), { recursive: true });
   const f = join(workDir(root), "compile.json"); let s = {};

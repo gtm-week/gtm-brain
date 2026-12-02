@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # gtm-brain scheduled run: compile stale contexts, render, commit. For launchd, cron, or by hand.
 #   bash scheduled-run.sh /path/to/brain
-# Needs: codex (signed in), node, git. Hooks run with trust bypassed because nobody can answer a
-# prompt here; that is the documented path for vetted automation.
+# Needs: host CLI (codex or claude, signed in), node, git.
 set -u -o pipefail
 P="${PLUGIN_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 BY="${GTM_BRAIN_COMPILE_BY:-schedule}"   # schedule (launchd, cron) or background (kicked by a note)
@@ -38,23 +37,22 @@ echo "stale contexts: $STALE; entity briefs: $ENTITIES"
 export GTM_BRAIN_RUN="$BY"
 HEAD_BEFORE="$(git rev-parse -q --verify HEAD 2>/dev/null)"
 RUN_DIR="$(mktemp -d "$W/compile-run.XXXXXX")" || { printf '%s  scheduled-run  failed: cannot prepare compilation prompt\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$W/hooks.log"; exit 1; }
-trap 'rm -f "$RUN_DIR/args" "$RUN_DIR/prompt"; rmdir "$RUN_DIR"' EXIT
+trap 'rm -rf "$RUN_DIR"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 if ! node "$P/scripts/gtm-brain-compile/run-args.mjs" --files "$RUN_DIR/args" "$RUN_DIR/prompt" "$P" "$BY" "$STALE" "$ENTITIES"; then
   printf '%s  scheduled-run  failed: cannot generate compilation arguments and prompt\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$W/hooks.log"
   exit 1
 fi
-if [ ! -f "$RUN_DIR/args" ] || [ ! -f "$RUN_DIR/prompt" ]; then
+RUN_CMD="$(node "$P/lib/host.mjs" compile cmd 2>/dev/null || true)"
+RUN_NAME="$(node "$P/lib/host.mjs" compile name 2>/dev/null || echo "Model")"
+if [ ! -f "$RUN_DIR/args" ] || [ ! -f "$RUN_DIR/prompt" ] || [ ! -s "$RUN_DIR/prompt" ] || [ -z "$RUN_CMD" ] || ! node "$P/lib/host.mjs" compile validate "$RUN_DIR/args"; then
   printf '%s  scheduled-run  failed: invalid compilation arguments or prompt\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$W/hooks.log"
   exit 1
 fi
 RUN_ARGS=(); while IFS= read -r -d '' a; do RUN_ARGS+=("$a"); done < "$RUN_DIR/args"
-RUN_LAST=""; for a in "${RUN_ARGS[@]}"; do RUN_LAST="$a"; done
-if [ "${RUN_ARGS[0]:-}" != "exec" ] || [ "$RUN_LAST" != "-" ] || [ ! -s "$RUN_DIR/prompt" ]; then
-  printf '%s  scheduled-run  failed: invalid compilation arguments or prompt\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$W/hooks.log"
-  exit 1
-fi
-node "$P/scripts/gtm-brain-compile/run-bounded.mjs" --prompt-file "$RUN_DIR/prompt" codex "${RUN_ARGS[@]}" 2>&1 | node "$P/scripts/gtm-brain-compile/run-usage.mjs" . "$BY" \
-  || { printf '%s  scheduled-run  failed: codex exec exited with an error or timed out (%s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$STALE" >> "$W/hooks.log"; echo "codex exec failed; any completed compilations remain saved"; exit 1; }
+node "$P/scripts/gtm-brain-compile/run-bounded.mjs" --prompt-file "$RUN_DIR/prompt" "$RUN_CMD" "${RUN_ARGS[@]}" 2>&1 | node "$P/scripts/gtm-brain-compile/run-usage.mjs" . "$BY" \
+  || { printf '%s  scheduled-run  failed: %s exited with an error or timed out (%s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$RUN_NAME" "$STALE" >> "$W/hooks.log"; echo "$RUN_NAME failed; any completed compilations remain saved"; exit 1; }
 # Verify the scan again before reporting success, even when the model exited normally.
 AFTER="$(node "$P/scripts/gtm-brain-compile/compile-status.mjs" .)" || { printf '%s  scheduled-run  failed: cannot verify compilation\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$W/hooks.log"; exit 1; }
 # A run that compiled nothing is a failure, never "done": exit 3 tells the worker to stop instead of
