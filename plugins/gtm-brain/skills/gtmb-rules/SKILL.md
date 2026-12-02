@@ -2,7 +2,7 @@
 name: gtmb-rules
 description: |
   The brain's own rules, in RULES.md at the top of the brain: show them, add one, change one or
-  remove one. Two kinds: where files go (the "Where things go" table) and what Codex saves and
+  remove one. Two kinds: where files go (the "Where things go" table) and what the assistant saves and
   asks (the "Our rules" lines). Triggers: "/gtmb-rules", "rules", "show my rules",
   "add a rule", "from now on ...", "always ask before ...", "change where X goes",
   "remove that rule", "what are our rules".
@@ -30,7 +30,7 @@ brain root. It has three sections:
   a note may be ("1 day", "2 weeks", "always ask", "no limit"). A row applies only when its tool
   is connected. A file without this section (edited before 0.35.0) follows the shipped rows; when
   showing the rules, say so and offer to add the section with those rows.
-- `## Our rules`: one line per rule for what Codex saves and asks, in the person's words. They
+- `## Our rules`: one line per rule for what the assistant saves and asks, in the person's words. They
   come after the shared saving rules and win where they differ (R1). A rule may have a tag line
   directly under it that says what it is for:
 
@@ -73,7 +73,7 @@ not offered again. When the person adds such a sentence, make the same offer ins
 - About which tool answers a question, or how old a note may be ("check HubSpot for deal
   stage", "event registrations: ask Luma"): a row in `## Ask the source`, or a change to the
   row that covers it.
-- About what Codex saves or asks: one line at the end of `## Our rules`, then file it (below)
+- About what the assistant saves or asks: one line at the end of `## Our rules`, then file it (below)
   in the same turn: one question with the proposed tag line (`query` with object `rules` shows it).
 - Use the person's own words. When the sentence is plain, write it without asking. When it is
   unclear which row, which context or which kind of rule it is, ask once (Q1, Q2), with the
@@ -103,7 +103,7 @@ them against the new row: `query` with object `rules`.
   guessing a name or a date the person did not give (W1). When a requested rule would do that,
   say which safeguard it meets, in one line, and offer the nearest rule that keeps it.
 - Rules are the brain's, shared with the team through git. A preference for one person alone
-  ("I like short answers") belongs in their own Codex settings, not here: say so.
+  ("I like short answers") belongs in their own host settings, not here: say so.
 - Never move, rename or delete files as part of a rule change without asking.
 - What the brain checks by itself (tagged `check`): a quoted word that must not appear in a note
   or a draft (Never use "cheap"), a status only before, without or until a fact ("Never call a

@@ -9,7 +9,7 @@ Keep authored brain content in English. Preserve names, source quotes and the ex
 
 1. Call the GTM Brain tool `query` (health) with `brain` = this workspace folder. It reads the files and
    returns the findings ranked, three at the top, each with what it is, why it matters and
-   what to say in Codex. A summary that should have
+   what to say in the assistant. A summary that should have
    been written and was not is never the person's task: the tool starts the run again itself
    and says so; only a run that gave up after three tries asks for a hand.
 2. Say the three back in the person's language, short, in the tool's order; the "why" in half
@@ -25,13 +25,13 @@ Keep authored brain content in English. Preserve names, source quotes and the ex
 ## Once a week, by itself
 
 The summary run never does this (it compiles and renders, nothing else). A weekly check is its
-own scheduled task in the Codex app, with this prompt:
+own scheduled task in the host app (Scheduled tasks in the Codex app, or Scheduled in Claude Desktop), with this prompt:
 
 > Run the gtmb-todo skill in this brain. Record its top finding as a question in the
 > company context (gtm in older brains) with the remember tool, unless such a question is
 > already open; then stop.
 
-Tag that question brain-question. It appears in Questions about the brain; the person answers or drops it in Codex.
+Tag that question brain-question. It appears in Questions about the brain; the person answers or drops it in the assistant.
 
 ## Memory search maintenance
 

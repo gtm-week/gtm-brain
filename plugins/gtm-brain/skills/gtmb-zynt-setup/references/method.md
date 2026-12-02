@@ -1,7 +1,7 @@
 # ZYNT setup: the method
 
 How a ZYNT workspace is set up well, from what a company already knows. From ZYNT's v0.2 test
-(Wojciech Ozimek and Filip, 13 Nov 2026): a clean Codex, a sample brain and about 15 minutes from
+(Wojciech Ozimek and Filip, 13 Nov 2026): a clean assistant setup, a sample brain and about 15 minutes from
 brain to a live workspace.
 
 ## 1. Start from one segment

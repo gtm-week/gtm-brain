@@ -106,7 +106,7 @@ later.
 ## On a schedule
 
 The queue runs inside the morning sync, or as its own job when the person wants it more often
-(see [source sync](../../gtmb-sync/references/source-sync.md)). In the Codex app a job
+(see [source sync](../../gtmb-sync/references/source-sync.md)). In the host app (a scheduled task in the Codex app, or Scheduled in Claude Desktop), a job
 attached to this chat (a heartbeat) is fine for a personal queue: the list lands where the
 person already reads it. The recurrence is a calendar rule string, for example
 `FREQ=DAILY;BYHOUR=9,17;BYMINUTE=0` for twice a day; verify the returned task ID and save it

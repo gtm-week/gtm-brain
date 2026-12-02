@@ -52,7 +52,7 @@ campaigns in one line; on an error, status `fail` and the error with any URL or 
 HTTP status or the error class only), and stop there.
 
 Never run `codex mcp list`, `codex mcp get`, `claude mcp list` or `claude mcp get`, and never read
-the host's config files (`~/.codex/config.toml`, `~/.claude.json`), to check HeyReach: they print
+the host's config files (`~/.codex/config.toml` on Codex, `~/.claude.json` on Claude Code), to check HeyReach: they print
 the Connection URL into the chat. When HeyReach's tools are still not listed after the person
 added the URL, tell them to check the URL in their own terminal and stop.
 

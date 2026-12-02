@@ -116,7 +116,7 @@ no next step, no reminder, no to-do offer (the brain is not the person's to-do s
 - Every note carries its direct source link when provided, otherwise its source ID; nothing is pasted in full.
 - Delegation is for reading; recording stays in this conversation.
 - The subagents report back here. Never switch the person to one of their threads, and never
-  open another Codex chat; if one is worth a look, give its link (`codex://threads/<id>`).
+  open another session; if one is worth a look, give its reference (`codex://threads/<id>` on Codex, `claude --resume <id>` on Claude Code).
 
 ## Scheduling the sync
 

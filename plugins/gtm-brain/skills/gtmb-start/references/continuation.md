@@ -72,10 +72,11 @@ needs activation, follow the update workflow's verified restart requirement.
    is progress evidence, never permission, credentials or a replacement for APPROVE.
 2. Confirm the save succeeded. Then give one sentence saying what is saved and what happens
    next, followed by at most two numbered actions. For a verified restart:
-   - "Quit Codex completely, then reopen it."
+   - On Codex: "Quit Codex completely, then reopen it." On Claude Code: "Run `/reload-plugins` or start a new session."
    - "Open [Resume setup](the prepared resume link), then press Send."
-   For a new-chat-only handoff, omit the restart action. The link must use
-   `codex://threads/new?path=<encoded absolute folder>&prompt=<encoded prompt>`.
+   For a new-chat-only handoff, omit the restart action. On Codex the link uses
+   `codex://threads/new?path=<encoded absolute folder>&prompt=<encoded prompt>`;
+   on Claude Code it uses `claude-cli://open?q=<encoded prompt>&cwd=<encoded absolute folder>`.
    `query` (status) supplies the prepared link for pending onboarding. The person opens it;
    never open another thread yourself. Do not require typing "continue onboarding".
 3. Give manual fallback steps only if the link fails: select the named project, open a new

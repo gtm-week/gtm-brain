@@ -58,7 +58,7 @@ Personal preferences go to the existing personal context.
 ## New
 
 Call `new_context` with `slug`, `title` and `rule`, concise instructions covering its purpose, meaningful boundaries and
-how Codex should work when it is loaded. Use English for authored content. Call only after an explicit creation
+how the assistant should work when it is loaded. Use English for authored content. Call only after an explicit creation
 request or agreement to the concrete proposal. Do not ask again when that authorization exists.
 
 The new context is loaded immediately alongside existing loaded contexts. Confirm in one line:

@@ -65,7 +65,7 @@ app is next open, and the next chat start kicks the background run for anything 
 
 ## Option B: a system scheduler (Linux, CLI-only, or closed app)
 
-[scheduled-run.sh](../../../scripts/gtm-brain-schedule/scheduled-run.sh) runs the same compilation through the active host CLI (`codex exec` or `claude -p --permission-mode dontAsk` when `GTM_BRAIN_HOST=claude`):
+[scheduled-run.sh](../../../scripts/gtm-brain-schedule/scheduled-run.sh) runs the same compilation through the active host CLI (`codex exec` on Codex, or `claude -p --permission-mode dontAsk` on Claude Code when `GTM_BRAIN_HOST=claude`):
 
 ```
 bash "${PLUGIN_ROOT}/scripts/gtm-brain-schedule/scheduled-run.sh" /path/to/brain
@@ -77,7 +77,7 @@ Show the exact entry below with the resolved `PATH` (`~/.local/bin` plus your No
   `~/Library/LaunchAgents/io.gtm-brain.compile.plist`, replace `<PLUGIN_ROOT>` and `/Users/YOU` (brain folder, `PATH`, and user-private log path), uncomment `GTM_BRAIN_HOST=claude` for Claude Code, then run
   `launchctl load ~/Library/LaunchAgents/io.gtm-brain.compile.plist`.
 - **Linux or macOS `cron`**: a line such as:
-  `0 20 * * 0 PATH="$HOME/.local/bin:<node-bin-dir>:/usr/local/bin:/usr/bin:/bin" GTM_BRAIN_HOST=claude /bin/bash <plugin>/scripts/gtm-brain-schedule/scheduled-run.sh /path/to/brain >> /path/to/brain/.gtm-brain/compile.log 2>&1` (omit `GTM_BRAIN_HOST=claude` on Codex).
+  `0 20 * * 0 PATH="$HOME/.local/bin:<node-bin-dir>:/usr/local/bin:/usr/bin:/bin" GTM_BRAIN_HOST=claude /bin/bash <plugin>/scripts/gtm-brain-schedule/scheduled-run.sh /path/to/brain >> /path/to/brain/.gtm-brain/compile.log 2>&1` (for Claude Code; omit `GTM_BRAIN_HOST=claude` on Codex).
 
 ## Checking it ran
 

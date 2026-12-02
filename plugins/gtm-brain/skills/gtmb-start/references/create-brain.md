@@ -30,7 +30,7 @@ text, or a proposal to confirm when the folder or chat already says it; (3) team
 (HubSpot, Attio, then Gmail, Google Calendar, Granola), never a bundle of tools as one choice.
 They may name any other tool in their own words. Skip a
 question whose answer is already known. Tell them, in one plain line, that GTM Brain keeps a dashboard open with what needs them,
-the contexts and the open questions. It opens inside Codex and needs no login. Do not ask
+the contexts and the open questions. It needs no login (opening in the Codex pane on Codex, or at its local browser URL on Claude Code). Do not ask
 where it should open; there is no dashboard browser setting.
 
 Explain the starting contexts together without requiring a separate rule interview for each:

@@ -3,7 +3,7 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-> For humans: your workplace info changes only when you say so. Codex shows you exactly what it
+> For humans: your workplace info changes only when you say so. The assistant shows you exactly what it
 > wants to change in a form; you choose `APPROVE`; it is applied and committed. Anything else,
 > nothing happens.
 
