@@ -207,6 +207,18 @@ test("chat start: a summary behind for days asks nothing since 0.35.0 (written w
     assert.match(claudeSaid, /\/loop and CronCreate are in-session only/);
     assert.match(claudeSaid, /scheduled-run\.sh/);
     assert.doesNotMatch(claudeSaid, /Codex|request_user_input|\/tmp\/gtm-brain-compile\.log/);
+    // Under Antigravity: off by default; when GTM_BRAIN_SCHEDULE_NOTICE=1, emits Desktop Automations + CLI /schedule + OS cron/launchd
+    rmSync(join(root, "work", "schedule-notice.json"));
+    delete process.env.GTM_BRAIN_SCHEDULE_NOTICE;
+    process.env.GTM_BRAIN_HOST = "agy";
+    assert.equal(sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5)), "", "default notice is off on Antigravity too");
+    process.env.GTM_BRAIN_SCHEDULE_NOTICE = "1";
+    const agySaid = sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5));
+    assert.match(agySaid, /Antigravity Desktop.*Automations -> This computer \(Run in background\)/);
+    assert.match(agySaid, /CLI \/schedule/);
+    assert.match(agySaid, /scheduled-run\.sh/);
+    assert.match(agySaid, /GTM_BRAIN_HOST=agy/);
+    assert.doesNotMatch(agySaid, /Codex|request_user_input|\/tmp\/gtm-brain-compile\.log/);
   } finally {
     delete process.env.GTM_BRAIN_SCHEDULE_NOTICE;
     delete process.env.GTM_BRAIN_HOST;

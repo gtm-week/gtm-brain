@@ -41,7 +41,7 @@ const payload = (key, cwd, toolInput, extra = {}) => {
 test("the host is GTM_BRAIN_HOST, Codex when unset, and nothing else", () => {
   assert.equal(hostId({}), "codex");
   assert.equal(hostId(claude), "claude");
-  assert.throws(() => hostId({ GTM_BRAIN_HOST: "cursor" }), /codex or claude/);
+  assert.throws(() => hostId({ GTM_BRAIN_HOST: "cursor" }), /codex or claude or agy/);
 });
 
 test("Claude declarations are generated from the Codex ones and name only scripts that exist", () => {
@@ -103,7 +103,7 @@ test("only lib/host.mjs knows which host it is", () => {
     .filter(f => /\.(mjs|js|sh)$/.test(f) && !f.includes("/test/") && !f.includes("/vendor/") && !f.endsWith("lib/host.mjs"));
   for (const f of files) {
     const text = readFileSync(join(repo, f), "utf8");
-    assert.doesNotMatch(text, /GTM_BRAIN_HOST|hostId\(\)\s*===|\.id\s*===\s*"(codex|claude)"/, `${f} branches on the host; ask lib/host.mjs instead`);
+    assert.doesNotMatch(text, /GTM_BRAIN_HOST|hostId\(\)\s*===|\.id\s*===\s*"(codex|claude|agy)"/, `${f} branches on the host; ask lib/host.mjs instead`);
   }
 });
 

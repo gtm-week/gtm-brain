@@ -592,3 +592,59 @@ test('AC5: activeAgent === "claude" leaves zero Codex action labels across templ
   assert.doesNotMatch(p.node(sel).innerHTML+p.node(sel).textContent,/\bCodex\b/,`${sel} must not contain Codex when activeAgent === "claude"`);
  }
 });
+
+test('AGY-1 AC5: host=agy selects antigravity, emits clamped antigravity://open links, and renders agy:<id> as copyable agy --resume',async t=>{
+ const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
+ const outer=mkdtempSync(join(tmpdir(),'gtm-agy-ac5-')),root=join(outer,'brain'),codexHome=join(outer,'codex');
+ mkdirSync(root);mkdirSync(codexHome);
+ t.after(()=>{try{rmSync(outer,{recursive:true,force:true})}catch{}});
+ const env={...process.env,PLUGIN_ROOT:P,GTM_BRAIN_NO_COMMIT:'1',GTM_BRAIN_NO_OPEN:'1',GTM_BRAIN_NO_COMPILE:'1',CODEX_HOME:codexHome,GTM_BRAIN_HOST:'agy'};
+ execFileSync('git',['init','-q',root]);execFileSync('git',['-C',root,'config','commit.gpgsign','false']);
+ execFileSync('bash',[`${P}/scripts/gtm-brain-setup/setup.sh`,'--company','Agy Co','--one-liner','Testing','--owner','Ann Lee <ann@example.test>'],{cwd:root,env,stdio:'ignore'});
+ writeFileSync(join(root,'work/compile.json'),JSON.stringify({state:'done',at:'2026-10-01T00:00:00Z',contexts:'company',thread:'agy:conv-compile-1'}));
+ execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env,stdio:'ignore'});
+ const D=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+ assert.equal(D.host,'agy');
+ assert.equal(D.threads['agy:conv-compile-1'],undefined,'agy compile thread does not scan ~/.codex');
+
+ const p=page(D);
+ assert.equal(p.run('activeAgent'),'antigravity');
+ assert.equal(p.node('#agent-picker').value,'antigravity');
+ const draftUrl=new URL(p.run('chatDraft().href'));
+ assert.equal(draftUrl.protocol,'antigravity:');
+ assert.match(draftUrl.searchParams.get('prompt'),new RegExp(`^In ${D.brain.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}: `));
+
+ const notice=p.node('#codex-notice');
+ p.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='a[href^="antigravity:"]'?{href:draftUrl.href}:null}}));
+ assert.equal(notice.hidden,false);assert.match(notice.textContent,/Opening Anti Gravity/);
+
+ // 5,000-char clamp preserves surrogate pairs and adds marker
+ const longPrompt='a'.repeat(4920)+'🚀'+'b'.repeat(200);
+ const longDecoded=new URL(p.run('agentLink('+JSON.stringify(longPrompt)+')')).searchParams.get('prompt');
+ assert.ok(longDecoded.length<=5000,`expected <= 5000 chars, got ${longDecoded.length}`);
+ assert.match(longDecoded,/Shortened for Antigravity link limit/);
+ assert.ok(!/[\uD800-\uDBFF]$/.test(longDecoded.replace(/\n\n\[Shortened for Antigravity link limit\]$/,'')),'no trailing lone high surrogate');
+
+ // agy:<id> sources and threadHtml render copyable agy --resume with zero codex:// links and clipboard fallback
+ const srcHtml=p.run('sourcesHtml([{kind:"agy",ref:"conv_abc-1"}])');
+ assert.match(srcHtml,/Anti Gravity/);
+ assert.match(srcHtml,/data-thread-copy="agy --resume conv_abc-1"/);
+ assert.doesNotMatch(srcHtml,/codex:\/\//);
+ assert.doesNotMatch(p.run('sourcesHtml([{kind:"agy",ref:"bad/../id"}])'),/agy --resume|data-thread-copy|codex:\/\//);
+ assert.match(p.run('threadHtml("agy:conv_abc-2")'),/data-thread-copy="agy --resume conv_abc-2"/);
+ const status={textContent:'',innerHTML:'',querySelector:()=>null};
+ await Promise.all(p.listeners.click.map(fn=>fn({target:{closest:sel=>sel==='[data-thread-copy]'?{dataset:{threadCopy:'agy --resume conv_abc-1'},nextElementSibling:status}:null}})));
+ assert.match(status.innerHTML,/<textarea readonly[^>]*>agy --resume conv_abc-1<\/textarea>/);
+
+ D.proposal={lines:2,diff:['- old','+ new']};
+ D.interaction={name:'sync_crm',title:'Sync CRM',operation:'Sync CRM'};
+ D.tools=[{tool:'Attio',status:'installed',test:'fail',note:'auth expired'}];
+ D.plugin={installed:'0.38.6',latest:'0.38.7',status:'newer'};
+ D.questions=[{id:'m_q1',at:'2026-10-01T10:00:00Z',kind:'question',context:'company',content:'Open question?',people:[],authors:['ann-lee'],tags:['brain-question'],source:[],tools:[],actions:[]}];
+ D.pillars.summary_error={what:'Compile failed',at:'2026-10-01T10:00:00Z',todo:''};
+ D.pillars.workflows.files=[{slug:'wf1',title:'Outbound',path:'workflows/outbound.md',ok:true,status:'paused',trigger:'every Monday',runs:[{id:'r1',started:'2026-10-01',paused:true,steps:[{n:1,title:'Step 1',status:'pending'}]}],problems:[]}];
+ p.run('renderConfig();renderInbox();renderWorkflowsTab();renderSkills();refreshStatus({status:"failed"});if(D.names[0])entSelect(D.names[0].id);');
+ for(const sel of ['#ov-inbox','#ov-foundations','#cfg-docs','#cfg-about','#cfg-rules','#cfg-schema','#pw-how','#pw-files','#pw-skills','#admin-skills','#ent-detail','#freshness','#settings-preferences','#workspace-folders','#admin-tools','#cfg-sub','#wf-sub','#skills-sub','#chat-instruction']){
+  assert.doesNotMatch(p.node(sel).innerHTML+p.node(sel).textContent,/\bCodex\b/,`${sel} must not contain Codex when activeAgent === "antigravity"`);
+ }
+});
