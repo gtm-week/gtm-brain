@@ -28,7 +28,7 @@ needed only if you later choose to share your own private company brain through 
 codex plugin marketplace add gtm-week/gtm-brain   # straight from GitHub (verified)
 codex plugin marketplace upgrade gtm-brain        # refresh an existing marketplace snapshot
 codex plugin add gtm-brain@gtm-brain
-codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.2
+codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.3
 ```
 
 The [install message](../README.md#1-install) runs these for you. The upgrade line refreshes a
@@ -88,7 +88,7 @@ new chat in Codex on the test folder (restart the app only if old skills linger)
 Set this once in your shell; the scripts below use it:
 
 ```bash
-export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.2
+export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.3
 ```
 
 In a chat the skills run as GTM Brain tools: you see "Remembering", "Searching the brain",
@@ -113,7 +113,7 @@ Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. 
 | In Claude Code | |
 | --- | --- |
 | Dashboard | A link you open in your browser. Its buttons prepare messages for Codex, not for Claude Code |
-| Schedules | None: a daily sync or a scheduled summary cannot be set up |
+| Schedules | Option A (Claude Desktop): Scheduled -> New scheduled task on the local brain folder with Automatically approve (CLI `/loop` and `CronCreate` are in-session only; cloud scheduled tasks run on fresh clones without local brain files). Option B (Linux, CLI-only, or closed app): OS `cron` or `launchd` running `scheduled-run.sh` or `daily-run.mjs` with `GTM_BRAIN_HOST=claude`, resolved `PATH` (`~/.local/bin` plus Node's bin dir), and a private log path (never `/tmp`), shown for confirmation before install |
 | Tool status | Checked via `claude plugin list` and `claude mcp list` (`claude.ai` connectors and MCP servers); install with `claude plugin install`, sign in with `claude mcp login` |
 | Your own skills | Kept in `.agents/skills` and mirrored via symlinks into `.claude/skills` |
 | A note's source | Names the session as `claude:<id>`; reopen it with `claude --resume <id>` |
@@ -382,22 +382,21 @@ node $PLUGIN_ROOT/scripts/gtm-brain-contexts/contexts.mjs . --fork pipeline berg
 
 Compile every context whose summary is behind, render, save the covers, on a schedule. Two ways:
 
-**A. Codex app, Scheduled tasks.** In the project, create a scheduled task with this text:
+**A. Desktop app, Scheduled tasks.** In the local brain folder, create a scheduled task with this text:
 
 > Run the gtmb-sync skill as the scheduled run: compile every context whose summary is behind with by: schedule, render the
 > dashboard.
 > Do nothing else.
 
-Weekly (Sunday 20:00) or nightly. Run it in the local project. Computer on, app running.
+Weekly (Sunday 20:00) or nightly. Run it in the local folder (Codex: Scheduled tasks -> "run in the local project"; Claude Desktop: Scheduled -> New scheduled task on the local brain folder with Automatically approve; CLI `/loop` and `CronCreate` are in-session only and Claude cloud scheduled tasks run on fresh clones without local brain files). Computer on, app running.
 
-**B. launchd or cron**, no app needed:
+**B. launchd or cron** (Linux, CLI-only, or closed app - no app needed):
 
 ```bash
 bash $PLUGIN_ROOT/scripts/gtm-brain-schedule/scheduled-run.sh ~/brain-try      # run it once by hand first
 ```
 
-Then the plist in `scripts/gtm-brain-schedule/launchd.plist.example` (replace the brain folder, load with
-`launchctl`), or a cron line. Both call `codex exec`, so Codex must be signed in.
+Then copy `scripts/gtm-brain-schedule/launchd.plist.example` (replace `<PLUGIN_ROOT>` and `/Users/YOU` with the brain folder, resolved `PATH`, and user-private log path under `~/Library/Logs/`, and uncomment `GTM_BRAIN_HOST=claude` for Claude Code; load with `launchctl`), or confirm a `cron` line with resolved `PATH` (`~/.local/bin` plus Node's bin dir) and a private log path under `.gtm-brain/` (never `/tmp/gtm-brain-compile.log`). Both call `codex exec` (Codex) or `claude -p` (Claude Code, `GTM_BRAIN_HOST=claude`), so the active CLI must be signed in.
 
 Check: `git log --oneline | head` shows `scheduled: compile pipeline`; `.gtm-brain/hooks.log` has
 `scheduled-run` lines; the dashboard's "Needs attention" is empty.
