@@ -28,7 +28,7 @@ needed only if you later choose to share your own private company brain through 
 codex plugin marketplace add gtm-week/gtm-brain   # straight from GitHub (verified)
 codex plugin marketplace upgrade gtm-brain        # refresh an existing marketplace snapshot
 codex plugin add gtm-brain@gtm-brain
-codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.5
+codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.6
 ```
 
 The [install message](../README.md#1-install) runs these for you. The upgrade line refreshes a
@@ -88,7 +88,7 @@ new chat in Codex on the test folder (restart the app only if old skills linger)
 Set this once in your shell; the scripts below use it:
 
 ```bash
-export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.5
+export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.6
 ```
 
 In a chat the skills run as GTM Brain tools: you see "Remembering", "Searching the brain",
@@ -118,6 +118,30 @@ Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. 
 | Your own skills | Kept in `.agents/skills` and mirrored via symlinks into `.claude/skills` |
 | A note's source | Names the session as `claude:<id>`; reopen it with `claude --resume <id>` |
 | Updates | Say "update GTM Brain" when it is offered, then run `/reload-plugins` or start a new session |
+| Wording | Some skill instructions still say Codex |
+
+## Antigravity (beta)
+
+In Antigravity (`agy`), install from GitHub or a local checkout:
+
+```bash
+agy plugin install https://github.com/gtm-week/gtm-brain/tree/main/plugins/gtm-brain
+# Or from a local checkout:
+./scripts/dev-install.sh --agy
+```
+
+If you previously added a standalone `gtm_brain` entry to `~/.gemini/config/mcp_config.json`, remove it (`agy mcp remove gtm_brain`) so the plugin's `mcp_config.json` is the only server.
+
+Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. What differs:
+
+| In Antigravity | |
+| --- | --- |
+| Dashboard | A link you open in your browser. Defaults to Anti Gravity in **Open with** (`antigravity://open?prompt=...`), or switch to Codex or Claude Code in the header |
+| Schedules | Option A (Antigravity Desktop): Automations -> This computer (`Run in background`) on the local brain folder (CLI `/schedule` runs only in open CLI sessions). Option B (Linux, CLI-only, or closed app): OS `cron` or `launchd` running `scheduled-run.sh` or `daily-run.mjs` with `GTM_BRAIN_HOST=agy`, resolved `PATH` (`~/.local/bin` plus Node's bin dir), and a private log path (never `/tmp`), shown for confirmation before install |
+| MCP tools | The 6 core entry tools (`query`, `remember`, `ask_person`, `approve_change`, `compile_facts`, `document`) load eagerly; remaining tools load lazily via `call_mcp_tool` |
+| Your own skills | Kept in `.agents/skills` inside the brain |
+| A note's source | Names the conversation as `agy:<id>`; reopen it with `agy --resume <id>` |
+| Updates | Say "update GTM Brain" when it is offered, then start a new Antigravity session (troubleshooting: `agy plugin validate` and `agy plugin list --json`) |
 | Wording | Some skill instructions still say Codex |
 
 ## 2. Create a brain (step 1: objects and setup)
@@ -388,7 +412,7 @@ Compile every context whose summary is behind, render, save the covers, on a sch
 > dashboard.
 > Do nothing else.
 
-Weekly (Sunday 20:00) or nightly. Run it in the local folder (Codex: Scheduled tasks -> "run in the local project"; Claude Desktop: Scheduled -> New scheduled task on the local brain folder with Automatically approve; CLI `/loop` and `CronCreate` are in-session only and Claude cloud scheduled tasks run on fresh clones without local brain files). Computer on, app running.
+Weekly (Sunday 20:00) or nightly. Run it in the local folder (Codex: Scheduled tasks -> "run in the local project"; Claude Desktop: Scheduled -> New scheduled task on the local brain folder with Automatically approve; CLI `/loop` and `CronCreate` are in-session only and Claude cloud scheduled tasks run on fresh clones without local brain files; Antigravity Desktop: Automations -> This computer with Run in background; CLI `/schedule` runs only in open CLI sessions). Computer on, app running.
 
 **B. launchd or cron** (Linux, CLI-only, or closed app - no app needed):
 
@@ -396,7 +420,7 @@ Weekly (Sunday 20:00) or nightly. Run it in the local folder (Codex: Scheduled t
 bash $PLUGIN_ROOT/scripts/gtm-brain-schedule/scheduled-run.sh ~/brain-try      # run it once by hand first
 ```
 
-Then copy `scripts/gtm-brain-schedule/launchd.plist.example` (replace `<PLUGIN_ROOT>` and `/Users/YOU` with the brain folder, resolved `PATH`, and user-private log path under `~/Library/Logs/`, and uncomment `GTM_BRAIN_HOST=claude` for Claude Code; load with `launchctl`), or confirm a `cron` line with resolved `PATH` (`~/.local/bin` plus Node's bin dir) and a private log path under `.gtm-brain/` (never `/tmp/gtm-brain-compile.log`). Both call `codex exec` (Codex) or `claude -p` (Claude Code, `GTM_BRAIN_HOST=claude`), so the active CLI must be signed in.
+Then copy `scripts/gtm-brain-schedule/launchd.plist.example` (replace `<PLUGIN_ROOT>` and `/Users/YOU` with the brain folder, resolved `PATH`, and user-private log path under `~/Library/Logs/`, and uncomment `GTM_BRAIN_HOST=claude` for Claude Code or `GTM_BRAIN_HOST=agy` for Antigravity; load with `launchctl`), or confirm a `cron` line with resolved `PATH` (`~/.local/bin` plus Node's bin dir) and a private log path under `.gtm-brain/` (never `/tmp/gtm-brain-compile.log`). Both call `codex exec` (Codex), `claude -p` (Claude Code, `GTM_BRAIN_HOST=claude`), or `agy -p ""` (Antigravity, `GTM_BRAIN_HOST=agy`), so the active CLI must be signed in.
 
 Check: `git log --oneline | head` shows `scheduled: compile pipeline`; `.gtm-brain/hooks.log` has
 `scheduled-run` lines; the dashboard's "Needs attention" is empty.

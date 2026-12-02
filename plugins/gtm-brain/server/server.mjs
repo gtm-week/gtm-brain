@@ -616,15 +616,11 @@ const WORKFLOWS = `Self-contained tasks need no GTM Brain call. For company ques
 // serves one chat, so once per brain and project; again after a quiet OPEN_AGAIN_MS, in case it serves more.
 const OPEN_AGAIN_MS = Number(process.env.GTM_BRAIN_OPEN_AGAIN_MS) || 30 * 60 * 1000;
 const opened = new Map();
-let runRecorded = false;
 async function opening(args) {
   if (process.env.GTM_BRAIN_NO_SESSION_START || !isBrain(args.brain)) return null;
-  // A separate run (GTM_BRAIN_RUN: background, schedule, dashboard) is nobody's chat: no opening lines, but its
-  // thread goes on work/compile.json once, for the page to link (lib.recordRunThread).
-  if (process.env.GTM_BRAIN_RUN) {
-    if (!runRecorded) { runRecorded = true; try { lib.recordRunThread(args.brain, process.env.GTM_BRAIN_RUN, { session_id: host().currentChat(args.brain) || "" }); } catch {} }
-    return null;
-  }
+  // A separate run (GTM_BRAIN_RUN: background, schedule, dashboard) is nobody's chat: skip currentChat()
+  // and opening lines; run-usage.mjs records the run's thread on work/compile.json.
+  if (process.env.GTM_BRAIN_RUN) return null;
   const project = typeof args.project === "string" ? args.project : "";
   const key = `${resolve(args.brain)}\t${project}`, last = opened.get(key);
   opened.set(key, Date.now());

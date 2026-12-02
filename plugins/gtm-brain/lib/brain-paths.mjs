@@ -161,7 +161,7 @@ export const isOwnerPath = (root, p) => {
   return ownerDirs(root).some(d => path === d || path.startsWith(`${d}/`));
 };
 /* Files GTM Brain keeps itself at the brain's top: never a document, never a stray file to ask about. */
-export const ROOT_KEEP = ["AGENTS.md", "CLAUDE.md", "README.md", OLD_WHERE, ROOT_RULES, ROOT_SCHEMA];
+export const ROOT_KEEP = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md", OLD_WHERE, ROOT_RULES, ROOT_SCHEMA];
 /* Top folders that are never a document's home and never stray; in layout 3 config/ too (settings, not
    documents), in layout 4 the four tab folders that are not documents' (configuration/ is entered only for
    about-us/, lib/documents.mjs). A layout 1 or 2 brain may have a config/ folder of the team's own: it stays theirs. */

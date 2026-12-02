@@ -1,20 +1,31 @@
 #!/usr/bin/env node
-/* The assistant app GTM Brain runs in: Codex or Claude Code. Everything that differs between the two
-   lives here, so no other file branches on the host. The host is GTM_BRAIN_HOST, set only by the
-   Claude declaration that scripts/sync-derived.mjs generates (the MCP server); unset is Codex,
-   so the Codex install needs nothing new. Children inherit it: operation scripts, background runs.
+/* The assistant app GTM Brain runs in: Codex, Claude Code, or Antigravity. Everything that differs
+   between hosts lives here, so no other file branches on the host. The host is GTM_BRAIN_HOST, set only
+   by the generated host declarations (the MCP server); unset is Codex, so the Codex install needs nothing
+   new. Children inherit it: operation scripts, background runs.
    Shell scripts (session/session-start.sh) ask through the CLI at the bottom:
      node host.mjs text <key> [args...]          one host-specific line, empty when the host has none
      node host.mjs can <compile|update-check>    exit 0 when this machine can
      node host.mjs rulebook <dir>                exit 0 when the host loads <dir>/AGENTS.md by itself
      node host.mjs compile <cmd|name|validate>   compile runner command, display name, or arg validation
    Depends only on lib/brain-paths.mjs, so lib/brain.mjs can import it. */
-import { existsSync, readFileSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import { workName } from "./brain-paths.mjs";
+
+let DatabaseSync;
+{
+  const emit = process.emitWarning;
+  process.emitWarning = function (warning, ...rest) {
+    const type = typeof rest[0] === "string" ? rest[0] : rest[0]?.type;
+    if (type === "ExperimentalWarning" && /SQLite/i.test(String(warning?.message ?? warning))) return;
+    return emit.call(this, warning, ...rest);
+  };
+  try { ({ DatabaseSync } = await import("node:sqlite")); } catch {} finally { process.emitWarning = emit; }
+}
 
 // Existing schedules and host configurations keep working after the product rename.
 // An explicitly supplied new setting wins; this changes only the child process environment.
@@ -23,13 +34,13 @@ for (const [key, value] of Object.entries(process.env)) {
     process.env[key.replace("GTM_OS_", "GTM_BRAIN_")] = value;
 }
 
-export const HOSTS = ["codex", "claude"];
+export const HOSTS = ["codex", "claude", "agy"];
 /* A memory names the chat it came from as {kind: <host>, ref: <chat id>}. Before 0.30 every chat was
-   "codex". via stays "codex" for a chat on either host: older versions reject any other value. */
+   "codex". via stays "codex" for a chat on any host: older versions reject any other value. */
 export const CHAT_KINDS = HOSTS;
 export const isChatSource = s => !!s && CHAT_KINDS.includes(s.kind);
-/* Each host's own home folder in a project: the other host's is off limits (texts.foreign). */
-export const HOST_DIRS = [".codex", ".claude"];
+/* Each host's own home folder in a project: the other hosts' are off limits (texts.foreign). */
+export const HOST_DIRS = [".codex", ".claude", ".gemini"];
 export const PROJECT_SKILL_DIRS = [".agents/skills", ".claude/skills"];
 
 export function hostId(env = process.env) {
@@ -148,6 +159,215 @@ export async function readCompileUsage(compile, input, limit) {
 }
 const claudeHome = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
 const claudeConfigFile = (env = process.env) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, ".claude.json") : join(env.HOME || homedir(), ".claude.json");
+const agyAppDataDir = (env = process.env) => env.ANTIGRAVITY_APP_DATA_DIR || join(env.HOME || homedir(), ".gemini", "antigravity-cli");
+const agyConfigDir = (env = process.env) => env.ANTIGRAVITY_CONFIG_DIR || join(env.HOME || homedir(), ".gemini", "config");
+const AGY_ENV_SCRUB = ["ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_SOURCE_METADATA", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN"];
+const scrubAgyEnv = (env = process.env, extra = {}) => {
+  const out = { ...env };
+  for (const k of AGY_ENV_SCRUB) delete out[k];
+  return { ...out, ...extra };
+};
+const AGY_QUERY_MAX = 5000;
+const AGY_TRUNCATED_TAIL = "\n\n[Shortened for Antigravity link limit]";
+const clampAgyPrompt = prompt => {
+  const text = String(prompt ?? "");
+  if (text.length <= AGY_QUERY_MAX) return text;
+  let keep = Math.max(0, AGY_QUERY_MAX - AGY_TRUNCATED_TAIL.length);
+  if (keep > 0 && text.charCodeAt(keep - 1) >= 0xD800 && text.charCodeAt(keep - 1) <= 0xDBFF) keep--;
+  return text.slice(0, keep) + AGY_TRUNCATED_TAIL;
+};
+const AGY_SUMMARY_COLS = ["conversation_id", "workspace_uris", "last_modified_time", "parent_conversation_id"];
+const agyTranscriptPath = (id, appDataDir = agyAppDataDir()) => join(appDataDir, "brain", id, ".system_generated", "logs", "transcript.jsonl");
+const parseAgyTime = raw => { const t = Date.parse(String(raw || "").trim()); return Number.isFinite(t) ? t : NaN; };
+function decodeAgyWorkspaceUris(raw) {
+  let list;
+  try { list = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const u of list) {
+    if (typeof u !== "string" || !u.startsWith("file://")) continue;
+    try { out.push(real(fileURLToPath(u))); } catch {}
+  }
+  return out;
+}
+function readAgySummaries(appDataDir = agyAppDataDir()) {
+  if (!DatabaseSync) return [];
+  const dbPath = join(appDataDir, "conversation_summaries.db");
+  if (!existsSync(dbPath)) return [];
+  let db;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    db.exec("PRAGMA busy_timeout=2000;");
+    const cols = new Set(db.prepare("PRAGMA table_info(conversation_summaries)").all().map(c => c?.name));
+    if (!AGY_SUMMARY_COLS.every(c => cols.has(c))) return [];
+    const rows = db.prepare(
+      "SELECT conversation_id, workspace_uris, last_modified_time FROM conversation_summaries WHERE parent_conversation_id = '' OR parent_conversation_id IS NULL"
+    ).all();
+    return rows
+      .map(r => ({
+        id: typeof r?.conversation_id === "string" ? r.conversation_id.trim() : "",
+        uris: decodeAgyWorkspaceUris(r?.workspace_uris),
+        mtime: parseAgyTime(r?.last_modified_time),
+      }))
+      .filter(r => r.id && Number.isFinite(r.mtime))
+      .sort((a, b) => b.mtime - a.mtime);
+  } catch {
+    return [];
+  } finally {
+    try { db?.close(); } catch {}
+  }
+}
+const AGY_USER_STRIP = /<(ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE|system-reminder)\b[^>]*>[\s\S]*?<\/\1>/g;
+function unwrapAgyUserText(content) {
+  const raw = String(content || "");
+  const reqs = [...raw.matchAll(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/g)].map(m => m[1].trim()).filter(Boolean);
+  if (reqs.length) return reqs.join("\n").trim();
+  const cleaned = raw.replace(AGY_USER_STRIP, "").trim();
+  if (!cleaned || SCAFFOLD.test(cleaned)) return "";
+  return cleaned;
+}
+function parseAgyArg(v) {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (!t) return v;
+  try { return JSON.parse(t); } catch { return v; }
+}
+function agyToolKind(tc) {
+  const name = String(tc?.name || "");
+  if (/(^|_|\.)ask_person$/.test(name)) return "ask_person";
+  if (name === "ask_question") return "ask_question";
+  if (name === "call_mcp_tool") {
+    const args = parseAgyArg(tc?.args);
+    const toolName = String(parseAgyArg(args?.ToolName) || "");
+    if (/(^|_|\.)ask_person$/.test(toolName)) return "ask_person";
+  }
+  return null;
+}
+function loadAgyFullSteps(file) {
+  const fullFile = file.replace(/(?:^|[\\/])transcript\.jsonl$/, m => m.replace("transcript.jsonl", "transcript_full.jsonl"));
+  if (fullFile === file || !existsSync(fullFile)) return null;
+  const byIndex = new Map();
+  for (const r of jsonLines(fullFile) || []) {
+    if (Number.isInteger(r?.step_index)) byIndex.set(r.step_index, r);
+  }
+  return byIndex;
+}
+function agyQuestionAnswers(content) {
+  const stripped = String(content || "").replace(/^(?:Created At|Completed At): [^\n]*(?:\n|$)/gm, "");
+  const picked = [];
+  for (const line of stripped.split("\n")) {
+    const m = /^A\d+:\s*(.+)$/.exec(line.trim());
+    if (m && m[1].trim()) picked.push(m[1].trim());
+  }
+  return picked;
+}
+function parseAgyTranscript(file) {
+  const records = jsonLines(file);
+  if (!records) return [];
+  let fullSteps;
+  const fullRecord = r => {
+    if (!Array.isArray(r?.truncated_fields) || !r.truncated_fields.length || !Number.isInteger(r.step_index)) return r;
+    if (fullSteps === undefined) fullSteps = loadAgyFullSteps(file);
+    return fullSteps?.get(r.step_index) || r;
+  };
+  const out = [];
+  let pending = [];
+  for (const r of records) {
+    const rec = fullRecord(r);
+    const at = rec.created_at || rec.timestamp || r.created_at || r.timestamp || null;
+    if (rec.type === "USER_INPUT") {
+      pending = [];
+      const text = unwrapAgyUserText(rec.content);
+      if (text) out.push({ role: "person", text, at, isPicked: false });
+    } else if (rec.type === "PLANNER_RESPONSE") {
+      const rawText = typeof rec.content === "string" ? rec.content : (typeof rec.response === "string" ? rec.response : "");
+      const text = unwrap(rawText);
+      if (text) out.push({ role: "assistant", text, at, isPicked: false });
+      pending = Array.isArray(rec.tool_calls) ? rec.tool_calls.map(agyToolKind) : [];
+    } else if (rec.type === "GENERIC" && pending.length) {
+      const kind = pending.shift();
+      if (!kind) continue;
+      if (kind === "ask_person") {
+        const picked = formAnswers(rec?.content);
+        if (picked.length) out.push({ role: "person", text: picked.join("; "), at, isPicked: true });
+      } else if (kind === "ask_question") {
+        const picked = agyQuestionAnswers(rec?.content);
+        if (picked.length) out.push({ role: "person", text: picked.join("; "), at, isPicked: true });
+      }
+    }
+  }
+  return out;
+}
+function parseAgyOutput(stdout) {
+  let stepUsage = null;
+  let resultUsage = null;
+  let text = "";
+  let deltaText = "";
+  let error = "";
+  let thread = null;
+  let turns = 0;
+  const raw = [];
+  const toUsage = u => u && typeof u === "object" ? ({
+    input: Number(u.input_tokens) || 0,
+    cached: Number(u.cache_read_tokens ?? u.cache_read_input_tokens) || 0,
+    output: Number(u.output_tokens) || 0,
+  }) : null;
+  const addUsage = (acc, u) => !u ? acc : ({
+    input: (acc?.input || 0) + u.input,
+    cached: (acc?.cached || 0) + u.cached,
+    output: (acc?.output || 0) + u.output,
+  });
+  const applyResult = r => {
+    if (!r || typeof r !== "object") return;
+    if (typeof r.conversation_id === "string" && r.conversation_id.trim()) thread = r.conversation_id.trim();
+    if (r.usage) resultUsage = toUsage(r.usage);
+    const status = typeof r.status === "string" ? r.status.toUpperCase() : "";
+    const failed = r.is_error === true || (status && status !== "SUCCESS") || Boolean(r.error);
+    if (failed) {
+      error = String(r.error?.message || r.error || r.message || (status ? `Antigravity run ended with ${status}` : "Antigravity run failed"));
+    } else if (typeof r.response === "string") {
+      text = r.response;
+    } else if (typeof r.result === "string") {
+      text = r.result;
+    }
+    if (Number.isFinite(Number(r.num_turns))) turns = Number(r.num_turns);
+    else if (!failed && (r.response || r.result || r.conversation_id || r.usage)) turns = Math.max(turns, 1);
+  };
+  for (const line of String(stdout || "").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let e;
+    try { e = JSON.parse(trimmed); } catch { raw.push(line); continue; }
+    if (!e || typeof e !== "object" || Array.isArray(e)) { raw.push(line); continue; }
+    if (e.event === "init") {
+      const cid = e.conversation_id || e.init?.conversation_id;
+      if (typeof cid === "string" && cid.trim()) thread = cid.trim();
+      continue;
+    }
+    if (e.event === "step_update") {
+      const su = e.step_update || {};
+      if (typeof su.conversation_id === "string" && su.conversation_id.trim()) thread = su.conversation_id.trim();
+      if (su.step_type === "agent_response" && typeof su.text_delta === "string") deltaText += su.text_delta;
+      if (su.usage) stepUsage = addUsage(stepUsage, toUsage(su.usage));
+      continue;
+    }
+    if (e.event === "result") {
+      applyResult(e.result || e);
+      continue;
+    }
+    if (e.event === "error" || (e.error && !("status" in e) && !("response" in e))) {
+      error = String(e.error?.message || e.error || e.message || "Antigravity run failed");
+      continue;
+    }
+    if ("status" in e || "response" in e || "conversation_id" in e || "usage" in e) {
+      applyResult(e);
+      continue;
+    }
+    raw.push(line);
+  }
+  if (!text && !error && deltaText) text = deltaText;
+  return { text, usage: resultUsage || stepUsage, error, thread, turns, raw };
+}
 
 /* Bounded async subprocess: kills the entire process group on timeout so hanging child trees never stall check_tools. */
 function runBounded(cmd, args, { timeout = 10000, maxBuffer = 64 * 1024 * 1024, env = process.env } = {}) {
@@ -967,6 +1187,268 @@ const ADAPTERS = {
     async environment(sh) {
       const claude = await sh("claude", ["--version"]);
       return [claude ? `claude ${claude.replace(/\s*\(Claude Code\)\s*$/, "")}` : "claude: not on PATH"];
+    },
+  },
+  agy: {
+    projectSkillsDir: ".agents/skills",
+    skills: { mirrorToDir: null, installer: "github" },
+    runtime: {
+      manifestFile: ".antigravity-plugin/plugin.json",
+      mcpFile: "mcp_config.json",
+      validateConfig: config => config?.command === "node" && config.enabled !== false && JSON.stringify(config.args) === JSON.stringify(["${PLUGIN_ROOT}/server/server.mjs"]) && config.env?.GTM_BRAIN_HOST === "agy",
+      resolveArgs: (root, args) => args.map(a => String(a).replace(/\$\{PLUGIN_ROOT\}/g, root)),
+      spawnEnv: (config = {}) => ({ ...process.env, ...(config.env || {}), GTM_BRAIN_HOST: "agy" }),
+    },
+    projects: {
+      legacyKey: null,
+      async list() {
+        return { status: "unavailable", projects: [] };
+      },
+    },
+    compiles: () => ADAPTERS.agy.compile.available(),
+    compileThreadId(state) {
+      const raw = typeof state === "string" ? state : state?.thread;
+      const id = String(raw || "").trim();
+      if (!id) return null;
+      if (state && typeof state === "object" && state.host === "codex") {
+        const clean = id.replace(/^codex:/i, "");
+        return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(clean) ? clean : null;
+      }
+      if (/^codex:/i.test(id)) {
+        const clean = id.slice(6).trim();
+        return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(clean) ? clean : null;
+      }
+      return null;
+    },
+    newChatLink: (path, prompt) => `antigravity://open?prompt=${encodeURIComponent(clampAgyPrompt(`In ${path}: ${prompt}`))}`,
+    updateCheck: () => onPath("agy"),
+    currentChat(cwd, appDataDir, env = process.env) {
+      if (appDataDir === undefined) {
+        const fromEnv = typeof env?.ANTIGRAVITY_CONVERSATION_ID === "string" ? env.ANTIGRAVITY_CONVERSATION_ID.trim() : "";
+        if (fromEnv && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(fromEnv)) return fromEnv;
+      }
+      const want = real(cwd), now = Date.now();
+      for (const row of readAgySummaries(appDataDir ?? agyAppDataDir(env))) {
+        if (now - row.mtime >= RECENT_MS) continue;
+        if (row.uris.includes(want)) return row.id;
+      }
+      return null;
+    },
+    lastPersonText(id, appDataDir = agyAppDataDir()) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id || "")) return "";
+      const file = agyTranscriptPath(id, appDataDir);
+      if (!existsSync(file)) return "";
+      let last = "";
+      for (const turn of parseAgyTranscript(file)) {
+        if (turn.role !== "person") continue;
+        last = turn.isPicked ? `${last} ${turn.text}`.trim() : turn.text;
+      }
+      return last;
+    },
+    capture: {
+      name: "Antigravity",
+      chats(since, appDataDir = agyAppDataDir()) {
+        const out = [];
+        for (const row of readAgySummaries(appDataDir)) {
+          if (!row.uris.length || row.mtime <= since) continue;
+          const file = agyTranscriptPath(row.id, appDataDir);
+          let st;
+          try { st = statSync(file); } catch { continue; }
+          if (!st.isFile()) continue;
+          out.push({ file, id: row.id, kind: "agy", cwd: row.uris[0], mtime: row.mtime, size: st.size });
+        }
+        return out;
+      },
+      turns(file) {
+        return parseAgyTranscript(file).map(t => ({ role: t.role, text: t.isPicked ? `(picked) ${t.text}` : t.text, at: t.at }));
+      },
+      formatInput: prompt => JSON.stringify({ event: "user", message: { role: "user", content: String(prompt ?? "") } }) + "\n",
+      prepare(cwd) {
+        const dir = join(cwd, ".agents", "agents", "gtm-brain-capture");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "agent.md"), "---\nname: gtm-brain-capture\ndescription: \"Headless capture extractor with zero tools.\"\ntools: []\nmcpServers: []\n---\nYou have zero tools. Never call any tools. Reply with JSON only.\n");
+      },
+      env: (env = process.env) => scrubAgyEnv(env, { GTM_BRAIN_HOST: "agy" }),
+      command: () => ({
+        cmd: "agy",
+        args: [
+          "-p", "",
+          "--sandbox",
+          "--disable-slash-commands",
+          "--mode", "auto",
+          "--input-format", "stream-json",
+          "--output-format", "stream-json",
+          "--agent", "gtm-brain-capture",
+          "--settings", JSON.stringify({ permissions: { deny: ["mcp(*)", "call_mcp_tool", "command(*)", "read_file(*)", "write_file(*)"] } }),
+        ],
+      }),
+      parse: parseAgyOutput,
+      preflight(env = process.env) {
+        if (!onPath("agy")) return { missing: true, detail: "agy not found" };
+        if (String(env.GEMINI_API_KEY || "").trim()) return null;
+        if (existsSync(join(agyAppDataDir(env), "antigravity-oauth-token"))) return null;
+        return { detail: "not logged in: run agy to sign in or set GEMINI_API_KEY" };
+      },
+    },
+    compile: {
+      available: () => onPath("agy"),
+      formatInput: prompt => JSON.stringify({ event: "user", message: { role: "user", content: String(prompt ?? "") } }) + "\n",
+      env: (env = process.env, opts = {}) => scrubAgyEnv(env, {
+        GTM_BRAIN_HOST: "agy",
+        ...(!opts?.connectors ? { GTM_BRAIN_TOOLSET: env.GTM_BRAIN_TOOLSET || "compile" } : {}),
+      }),
+      command(_pluginRoot = PLUGIN_ROOT, _by = "schedule", _keys, opts = {}) {
+        const args = [
+          "-p", "",
+          "--sandbox",
+          "--disable-slash-commands",
+          "--mode", "auto",
+          "--input-format", "stream-json",
+          "--output-format", "stream-json",
+        ];
+        if (!opts?.connectors) {
+          args.push("--settings", JSON.stringify({ permissions: { allow: ["mcp(gtm_brain/*)"] } }));
+        }
+        return { cmd: "agy", args };
+      },
+      validateArgs(args) {
+        if (!Array.isArray(args) || !args.length) return false;
+        if (args.some(a => /^--(?:allow-)?dangerously-skip-permissions(?:=|$)/.test(String(a)))) return false;
+        const pIdx = args.indexOf("-p");
+        const hasP = (pIdx >= 0 && args[pIdx + 1] === "") || args.includes("-p=") || args.includes("--print=");
+        if (!hasP) return false;
+        if (!args.includes("--sandbox") || !args.includes("--disable-slash-commands")) return false;
+        const modeIdx = args.indexOf("--mode");
+        if (modeIdx < 0 || args[modeIdx + 1] !== "auto") return false;
+        const inIdx = args.indexOf("--input-format");
+        if (inIdx < 0 || args[inIdx + 1] !== "stream-json") return false;
+        const outIdx = args.indexOf("--output-format");
+        if (outIdx < 0 || args[outIdx + 1] !== "stream-json") return false;
+        const settingsIdx = args.indexOf("--settings");
+        if (settingsIdx >= 0) {
+          try {
+            const parsed = JSON.parse(args[settingsIdx + 1]);
+            const allow = parsed?.permissions?.allow;
+            if (Array.isArray(allow) && allow.some(x => x !== "mcp(gtm_brain/*)")) return false;
+          } catch { return false; }
+        }
+        return true;
+      },
+      parseUsage: stdout => withZeroUsage(parseAgyOutput(stdout)),
+    },
+    plugin: {
+      home: () => agyAppDataDir(),
+      installed: () => {
+        const out = cli("agy", ["plugin", "list", "--json"]);
+        const arr = Array.isArray(out) ? out : (out?.plugins || out?.installed || []);
+        return arr.find(p => p?.name === "gtm-brain")?.version || null;
+      },
+      marketplace: () => {
+        try {
+          const meta = JSON.parse(readFileSync(join(agyAppDataDir(), "plugin_data", "gtm-brain", "source.json"), "utf8"));
+          if (meta?.source) return { type: meta.type || (existsSync(join(meta.source, "plugins", "gtm-brain")) ? "local" : "git"), source: meta.source, ref: meta.ref || null };
+        } catch {}
+        try {
+          const cfg = JSON.parse(readFileSync(join(agyConfigDir(), "config.json"), "utf8"));
+          const from = cfg?.plugins?.["gtm-brain"]?.installedFrom;
+          const src = from && typeof from === "object" ? (from.url || from.repo || from.path || from.source) : (typeof from === "string" ? from : null);
+          if (src) return { type: existsSync(join(src, "plugins", "gtm-brain")) ? "local" : "git", source: src, ref: from?.ref || null };
+        } catch {}
+        try {
+          const out = cli("agy", ["plugin", "list", "--json"]);
+          const arr = Array.isArray(out) ? out : (out?.plugins || out?.installed || []);
+          const p = arr.find(x => x?.name === "gtm-brain");
+          if (p?.path && existsSync(join(dirname(dirname(p.path)), "plugins", "gtm-brain"))) return { type: "local", source: dirname(dirname(p.path)), ref: null };
+          if (p?.source && /github\.com|\/.+\//.test(String(p.source))) return { type: existsSync(join(String(p.source), "plugins", "gtm-brain")) ? "local" : "git", source: String(p.source), ref: null };
+        } catch {}
+        return null;
+      },
+      updateScript: "update-agy.mjs",
+    },
+    scheduledTasks: true,
+    nativeQuestions: () => true,
+    rulebookLoaded: dir => existsSync(join(dir, "AGENTS.md")),
+    texts: {
+      ...askTexts("ask_question", () => " when this session has it"),
+      askInQuestionBox: () => ", with ask_question,",
+      skillCommand: (name = "<name>") => `/gtmb-${String(name || "<name>").replace(/^gtmb-/, "")}`,
+      skillStartLine: () => "Skills: shipped GTM Brain skills run as /gtmb-<name> in Antigravity. Eager MCP tools (query, remember, ask_person, approve_change, compile_facts, document) run directly; read any other tool's schema under ~/.gemini/antigravity-cli/mcp/gtm_brain/ and invoke it through call_mcp_tool.",
+      openDashboardDesc: () => "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address as a link to open in the browser. The dashboard needs no login. Never search for its address or launch Chrome with Computer Use. Pass the project named by the opening lines to open that project view automatically; omit in the brain's own chat.",
+      checkToolsDesc: () => "Check each tool named in brain/admin.md against installed Antigravity plugins and configured MCP servers: installed, available, or not connected; and list connected tools not mentioned. Writes work/tools.json.",
+      saveDesc: () => "Keep every change in the brain folder that no GTM Brain tool wrote: files Antigravity created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",
+      checkEnvironmentDesc: () => "What this machine has: node, agy (version), git, and what the folder is (a brain, empty, or something else). Call this instead of running version or login commands in the shell; it is the only check needed before setup. An existing brain also returns its saved onboarding state and continuation instructions.",
+      setupBrainDashboardDesc: () => "always (default) | on-demand; either way the dashboard opens at its local browser URL when someone asks",
+      listProjectsDesc: () => "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to check for candidate project folders. Returns catalog coverage (unavailable when not supported); candidates are not capture consent. No project files or conversations are imported.",
+      listProjectsAvailableDesc: () => "Also list available project folders as candidates to follow; read-only, with an explicit unavailable fallback when not supported.",
+      projectsGuidance: () => "Available project folders are candidates, not capture consent. Ask which existing projects to follow, listing them by number; the person may pick several. Verify each selected folder and link only after submission. An empty or unavailable catalog does not establish that the person has no projects; offer to name a missing folder. Stay in the onboarding chat.",
+      projectDocumentRefusal: (path, held) => `${path} holds documents (${held.join(", ")}); a document's folder is not a project. To work on a document, open its folder in Antigravity: it sees the brain without being linked. Link only folders that hold deliverables (a website, an event).`,
+      projectGitNotice: path => `Git: the link is a block at the end of ${join(path, "AGENTS.md")}, in this git repository. Commit it and every worktree and clone of this repository uses the brain (it names this machine's brain path); leave it uncommitted and only this checkout does. The skill links under .agents/skills are kept out of this repository's git on this machine.`,
+      projectLinkedNext: ({ path, quotedPath, title, slug }) => `Next: open an Antigravity session in ${quotedPath} (for example \`cd ${quotedPath} && agy\` or \`${ADAPTERS.agy.newChatLink(path, "")}\`) to work in ${title}. Notes from sessions in that folder carry project:${slug}. The folder is already linked; do not link it again.`,
+      skillDesc: () => "A person's own Antigravity skills, kept in this brain's .agents/skills (shared with the brain, untouched by updates, shown in Antigravity after starting a new session). action create writes one from a title, an English description of at most 200 characters and the body (the steps another chat follows); list shows the brain's own and the shipped ones; install fetches a skill folder from a GitHub repo path; remove deletes one. Confirm the draft with the person before create. Never write skill files by hand or outside GTM Brain in a brain.",
+      skillHeaderLine: () => "Made with GTM Brain. This skill lives in the brain's .agents/skills folder, travels with the brain, and loads in Antigravity.",
+      skillDescTooLong: (len, max) => `the description is ${len} characters; at most ${max} (it is what Antigravity lists in every session)`,
+      skillBadFrontmatter: (bad, allowed) => `frontmatter key not allowed: ${bad.join(", ")} (allowed: ${allowed.join(", ")})`,
+      skillBodyNeeded: () => "--body is needed: the steps another Antigravity session should follow",
+      skillDone: ({ verb, id, note, where, trouble }) => `${verb} ${id} (${note})${where}${trouble}. Start a new Antigravity session (or run /skills reload) to use /${id}.`,
+      skillYoursHeader: () => "Yours, in this brain (.agents/skills; they travel with the brain and teammates get them):",
+      skillPersonalLine: personal => `Antigravity's own, on this machine (~/.gemini/config/skills; yours alone, GTM Brain never sees or updates them): ${personal.length ? personal.join(", ") : "none"}`,
+      listBrainsDesc: () => "The company brains this machine has opened (path and company), for linking a folder to one. Empty when none was opened yet in Antigravity.",
+      listBrainsEmpty: () => "no brain known on this machine yet: open the brain folder in Antigravity once, or give its path.",
+      dashboardAlways: url => `Dashboard: ${url} (open only when asked: give this address as a link for the browser; no login needed).`,
+      dashboardOnDemand: url => `Dashboard: ${url} (this brain opens it on demand: only when someone asks, as a link for the browser; admin.md dashboard: on-demand).`,
+      dashboardOpened: url => `Dashboard: ${url}  Give the person this exact address as a link to open in their browser. This local page needs no login. Open it yourself (open on macOS) only when they ask you to. Never use Computer Use or web search for the dashboard.`,
+      chats: () => "Each chat is an Antigravity conversation; a memory saved here names it as its agy:<conversation id> source. To revisit one, the person runs agy --resume <id> in this folder; never resume or open another conversation yourself. Agents you delegate to report back here.",
+      threadRef: id => `agy --resume ${id}`,
+      scheduleCron: (root = ".", pluginRoot = PLUGIN_ROOT) => cronEntry("agy", "GTM_BRAIN_HOST=agy ", root, pluginRoot),
+      scheduleGuide(opts = {}) {
+        const o = typeof opts === "string" ? { root: opts } : (opts || {});
+        const root = o.root || ".", pluginRoot = o.pluginRoot || PLUGIN_ROOT, prompt = o.prompt || SCHEDULE_PROMPT_DEFAULT, last = o.last || "";
+        const cronLine = ADAPTERS.agy.texts.scheduleCron(root, pluginRoot);
+        const folderLabel = root === "." ? "the local brain folder" : root;
+        return `Option A (Antigravity Desktop): Automations -> This computer (Run in background) on the local brain folder (${folderLabel}), weekly Sunday 20:00, prompt "${prompt}"${last ? "; first check the existing task's last run" : ""} (note: CLI /schedule runs only in an open CLI session and stops when the session exits). Option B (Linux, CLI-only, or closed app): OS cron or macOS launchd (${join(pluginRoot, "scripts/gtm-brain-schedule/launchd.plist.example")} with GTM_BRAIN_HOST=agy and private log $HOME/Library/Logs/gtm-brain-compile.log). Exact cron entry (embedding resolved PATH and private log under ${workName(root === "." ? resolve(".") : root)}/, show first and install only after explicit confirmation): ${cronLine}. Never create or change a scheduled task without explicit confirmation.`;
+      },
+      scheduleNotice: (opts = {}) => formatScheduleNotice(
+        "with ask_person (or as plain chat text with the two numbered options, then end the turn)",
+        ({ root, prompt, last }) => ADAPTERS.agy.texts.scheduleGuide({ root, prompt, last }),
+        opts,
+      ),
+      toolsUnchecked: () => "tools: not checked yet in this Antigravity session. Say: connect my tools.",
+      rulebook: () => "",
+      foreign: () => "Files under .codex belong to Codex and files under .claude belong to Claude, and both are off limits, reads included.",
+      pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: start a new Antigravity session in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
+      updateOffer: (installed, latest) => `GTM Brain UPDATE available: ${latest} (installed ${installed}). Offer once, in one line, in these words: "You are on ${installed}, GTM Brain ${latest} is available. Say: update GTM Brain. When it finishes, start a new session in this folder." Add that line to your first reply, at its end, even when the reply resumes onboarding or answers a request. Never run it without a yes (skill gtmb-configure). If the update says Antigravity's copy is behind GitHub, the fix is git's own GitHub sign-in: gh auth login, then gh auth setup-git.`,
+      designPageAction: state => state === "none" ? "Make the page with Antigravity" : "Fill it in with Antigravity",
+    },
+    async connectors() {
+      return {
+        listed: false,
+        pluginListed: false,
+        mcpListed: false,
+        mcpLive: false,
+        timedOut: false,
+        listError: "Antigravity tool status check is not available here yet; check `agy mcp list` or ~/.gemini/config/mcp_config.json.",
+        catalogAt: null,
+        plugins: new Map(),
+        officialMarketplaces: [],
+        devIds: new Set(),
+        mcpServers: [],
+        serverName: new Map(),
+        mcpEntry: s => ({ name: s, display: s, status: "not checked", signedIn: false, kind: "unknown", repairLine: "check `agy mcp list`" }),
+        notSignedIn: () => false,
+        hasCatalogNote: false,
+        texts: {
+          listFailedHeader: " · not checked (Antigravity check not available yet)",
+          listFailedStatus: "not checked",
+          noCatalog: "",
+          installCmd: p => `install: agy plugin install ${p.id}`,
+          loginCmd: s => `check: agy mcp list (${s})`,
+          extraInstalled: extra => `installed in Antigravity but not in admin.md tools: ${extra.join(", ")}.`,
+        },
+      };
+    },
+    async environment(sh) {
+      const agy = await sh("agy", ["--version"]);
+      return [agy ? `agy ${agy.replace(/^agy\s+/i, "")}` : "agy: not on PATH"];
     },
   },
 };

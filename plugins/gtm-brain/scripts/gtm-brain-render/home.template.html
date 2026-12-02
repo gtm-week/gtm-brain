@@ -444,7 +444,7 @@ time.pl-when{white-space:nowrap;cursor:help;text-decoration:underline dotted var
 <body>
 <a class="skip-link" href="#main-content">Skip to content</a>
 <div class="app">
-<header class="app-header"><div class="header-inner"><div class="top"><div class="brand"><div class="brand-copy"><b id="brand-co"></b><span id="sub"></span></div></div><nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><label class="sr-only" for="gq">Search this brain</label><input id="gq" class="gq" type="search" placeholder="Search people, notes, documents" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gq-results"><kbd aria-hidden="true">/</kbd><div class="gq-pop" id="gq-results" role="listbox" aria-label="Search results" hidden></div></div><div class="agent-switch"><label for="agent-picker">Open with</label><select id="agent-picker" aria-label="Choose the agent for dashboard actions"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="antigravity" disabled>Anti Gravity (soon)</option></select></div><span class="sync-status" id="brain-health" role="status"></span><button class="help-link" data-v="skills" aria-label="Help" title="Help: what you can ask your agent to do">?</button><button class="workspace-link" id="workspace-link" data-v="admin"><span class="ws-text">Settings</span></button></div><div class="project-picker" id="project-picker" hidden><label for="project-select" id="project-label"></label><div class="project-select-wrap"><select id="project-select"></select></div></div><nav class="subnav" id="subnav" aria-label="More" hidden></nav></div></header>
+<header class="app-header"><div class="header-inner"><div class="top"><div class="brand"><div class="brand-copy"><b id="brand-co"></b><span id="sub"></span></div></div><nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><label class="sr-only" for="gq">Search this brain</label><input id="gq" class="gq" type="search" placeholder="Search people, notes, documents" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gq-results"><kbd aria-hidden="true">/</kbd><div class="gq-pop" id="gq-results" role="listbox" aria-label="Search results" hidden></div></div><div class="agent-switch"><label for="agent-picker">Open with</label><select id="agent-picker" aria-label="Choose the agent for dashboard actions"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="antigravity">Anti Gravity</option></select></div><span class="sync-status" id="brain-health" role="status"></span><button class="help-link" data-v="skills" aria-label="Help" title="Help: what you can ask your agent to do">?</button><button class="workspace-link" id="workspace-link" data-v="admin"><span class="ws-text">Settings</span></button></div><div class="project-picker" id="project-picker" hidden><label for="project-select" id="project-label"></label><div class="project-select-wrap"><select id="project-select"></select></div></div><nav class="subnav" id="subnav" aria-label="More" hidden></nav></div></header>
 <main class="main" id="main-content" tabindex="-1"><div class="view-toolbar"><button class="view-back" id="view-back" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg><span id="view-back-label">Back</span></button><div class="location" id="location" hidden></div><p class="chat-instruction" id="chat-instruction"></p></div>
 <p class="m" id="view-scope"></p>
 <div id="manual-edits" role="status"></div>
@@ -475,20 +475,20 @@ time.pl-when{white-space:nowrap;cursor:help;text-decoration:underline dotted var
 <script id="data" type="application/json">__DATA__</script>
 <script>
 const D=JSON.parse(document.getElementById("data").textContent);const $=s=>document.querySelector(s);
-const CLAUDE_QUERY_MAX=5000,CLAUDE_TRUNCATED_TAIL="\n\n[Shortened for Claude Desktop link limit]";
-const clampClaudePrompt=prompt=>{
+const AGENT_QUERY_MAX=5000,CLAUDE_TRUNCATED_TAIL="\n\n[Shortened for Claude Desktop link limit]",AGY_TRUNCATED_TAIL="\n\n[Shortened for Antigravity link limit]";
+const clampAgentPrompt=(prompt,tail=CLAUDE_TRUNCATED_TAIL)=>{
  const text=String(prompt??"");
- if(text.length<=CLAUDE_QUERY_MAX)return text;
- let keep=Math.max(0,CLAUDE_QUERY_MAX-CLAUDE_TRUNCATED_TAIL.length);
+ if(text.length<=AGENT_QUERY_MAX)return text;
+ let keep=Math.max(0,AGENT_QUERY_MAX-tail.length);
  if(keep>0&&text.charCodeAt(keep-1)>=0xD800&&text.charCodeAt(keep-1)<=0xDBFF)keep--;
- return text.slice(0,keep)+CLAUDE_TRUNCATED_TAIL;
+ return text.slice(0,keep)+tail;
 };
 const AGENTS={
  codex:{hostId:"codex",label:"Codex",enabled:true,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"Codex's own skills (made with $skill-creator, in ~/.agents/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"codex://threads/new?path="+encodeURIComponent(cwd)+"&prompt="+encodeURIComponent(prompt)},
- claude:{hostId:"claude",label:"Claude Code",enabled:true,skillCmd:cmd=>"/gtm-brain:"+cmd,ownSkillsNote:"Claude Code's own skills (in ~/.claude/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"claude-cli://open?q="+encodeURIComponent(clampClaudePrompt(prompt))+"&cwd="+encodeURIComponent(cwd)},
- antigravity:{hostId:"antigravity",label:"Anti Gravity",enabled:false,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"",newChat:()=>""}
+ claude:{hostId:"claude",label:"Claude Code",enabled:true,skillCmd:cmd=>"/gtm-brain:"+cmd,ownSkillsNote:"Claude Code's own skills (in ~/.claude/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"claude-cli://open?q="+encodeURIComponent(clampAgentPrompt(prompt,CLAUDE_TRUNCATED_TAIL))+"&cwd="+encodeURIComponent(cwd)},
+ antigravity:{hostId:"agy",label:"Anti Gravity",enabled:true,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"Antigravity's own skills (in ~/.gemini/config/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"antigravity://open?prompt="+encodeURIComponent(clampAgentPrompt("In "+(cwd||D.brain)+": "+String(prompt||""),AGY_TRUNCATED_TAIL))}
 };
-const agentForHost=host=>{const hit=Object.entries(AGENTS).find(([,cfg])=>cfg.enabled&&cfg.hostId===host);return hit?hit[0]:"codex"};
+const agentForHost=host=>{const hit=Object.entries(AGENTS).find(([,cfg])=>cfg.enabled&&(cfg.hostId===host||(host==="antigravity"&&cfg.hostId==="agy")));return hit?hit[0]:"codex"};
 const agentStorageKey="gtm-brain-agent";let activeAgent=agentForHost(D.host);try{const saved=sessionStorage.getItem(agentStorageKey);if(AGENTS[saved]?.enabled)activeAgent=saved}catch{};
 const activeAgentConfig=()=>AGENTS[activeAgent]||AGENTS.codex;const agentLabel=()=>activeAgentConfig().label;const agentLink=(prompt,cwd=D.brain)=>activeAgentConfig().newChat(String(prompt||""),cwd);
 const agentPicker=$("#agent-picker");if(agentPicker)agentPicker.value=activeAgent;
@@ -534,7 +534,7 @@ const cite=t=>hideTechnical(esc(t)).replace(CITE,(hit,group,tail)=>group?`${tail
 const prose=t=>{const ps=String(t||"").split(/\n{2,}/).map(x=>x.trim()).filter(Boolean);return ps.length?`<div class="prose">${ps.map(x=>`<p>${cite(x).replace(/\n/g,"<br>")}</p>`).join("")}</div>`:""};
 const LIVE=location.protocol==="http:";
 document.addEventListener("click",e=>{const button=e.target.closest("[data-technical]");if(!button)return;const values=button.nextElementSibling;values.hidden=!values.hidden;button.setAttribute("aria-expanded",String(!values.hidden))});
-document.addEventListener("click",async e=>{const button=e.target.closest("[data-thread-copy]");if(!button)return;const url=button.dataset.threadCopy,status=button.nextElementSibling;const isCodex=/^codex:\/\/threads\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||"")),isClaude=/^claude --resume [A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||""));if(!isCodex&&!isClaude)return;try{await navigator.clipboard.writeText(url);status.textContent=isClaude?" Copied. Run in a terminal in this folder.":" Copied. Paste into Codex chat."}catch{if(isCodex){status.textContent=(" Copy this link: ")+url}else{status.textContent="";status.innerHTML=`<label>${esc("Select and copy this command:")}<textarea readonly aria-label="${esc("Command to copy")}">${esc(url)}</textarea></label>`;status.querySelector?.("textarea")?.select?.()}}});
+document.addEventListener("click",async e=>{const button=e.target.closest("[data-thread-copy]");if(!button)return;const url=button.dataset.threadCopy,status=button.nextElementSibling;const isCodex=/^codex:\/\/threads\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||"")),isResume=/^(?:claude|agy) --resume [A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||""));if(!isCodex&&!isResume)return;try{await navigator.clipboard.writeText(url);status.textContent=isResume?" Copied. Run in a terminal in this folder.":" Copied. Paste into Codex chat."}catch{if(isCodex){status.textContent=(" Copy this link: ")+url}else{status.textContent="";status.innerHTML=`<label>${esc("Select and copy this command:")}<textarea readonly aria-label="${esc("Command to copy")}">${esc(url)}</textarea></label>`;status.querySelector?.("textarea")?.select?.()}}});
 document.addEventListener("click",e=>{const x=e.target.closest("[data-exact]");if(x)x.parentElement.classList.toggle("open")});
 const stale=D.contexts.filter(c=>c.stale&&c.status==="active"&&!c.updating);const updating=D.contexts.filter(c=>c.updating&&c.status==="active");const active=D.contexts.filter(c=>c.status==="active"),archived=D.contexts.filter(c=>c.status!=="active");
 /* The front page is four tabs by pillar; the earlier Overview, the evidence views and the activity feed sit behind More. */
@@ -627,7 +627,7 @@ function renderSkillsLink(){
 }
 /* Source disclosures stay in the dashboard. Only explicitly labelled links leave it.
    An opaque connector ID is evidence, not a URL; never invent an account or search route. */
-const threadHtml=id=>{const raw=String(id||"").trim(),cm=raw.match(/^(?:claude:|claude\s+--resume\s+)([A-Za-z0-9][A-Za-z0-9_-]{0,127})$/);if(cm){const sid=cm[1],t=(D.threads||{})[raw]||(D.threads||{})[sid],cmd="claude --resume "+sid;return `${conversationTitleHtml(t?.name)} ${threadCopyHtml(cmd,"Copy resume command",cmd)}`}const t=(D.threads||{})[id];return (t?.name||t?.cwd)&&THREAD_ID.test(id)?`${conversationTitleHtml(t?.name)} ${threadCopyHtml("codex://threads/"+encodeURIComponent(id))}`:esc("Source task unavailable on this machine")};
+const threadHtml=id=>{const raw=String(id||"").trim(),rm=raw.match(/^(claude|agy)(?::|\s+--resume\s+)([A-Za-z0-9][A-Za-z0-9_-]{0,127})$/);if(rm){const hostCmd=rm[1],sid=rm[2],t=(D.threads||{})[raw]||(D.threads||{})[sid],cmd=hostCmd+" --resume "+sid;return `${conversationTitleHtml(t?.name)} ${threadCopyHtml(cmd,"Copy resume command",cmd)}`}const t=(D.threads||{})[id];return (t?.name||t?.cwd)&&THREAD_ID.test(id)?`${conversationTitleHtml(t?.name)} ${threadCopyHtml("codex://threads/"+encodeURIComponent(id))}`:esc("Source task unavailable on this machine")};
 const conversationTitleHtml=name=>`<span>${"Source conversation"}${name?`: ${"“"}${esc(name)}”`:""}</span>`;
 const threadCopyHtml=(url,label="Copy conversation link",codeText="")=>`${codeText?`<code>${esc(codeText)}</code> `:""}<span class="thread-copy"><button class="linkbtn" data-thread-copy="${esc(url)}">${esc(label)}</button><span class="m" role="status"></span></span>`;
 
@@ -661,11 +661,12 @@ function sourceInfo(s){
  // The direct link kept on the entry (url) wins; an older entry may carry the link as its ref.
  let url=null;try{const parsed=new URL(typeof s.url==="string"&&s.url?s.url:ref);if(["https:","http:"].includes(parsed.protocol)&&!parsed.username&&!parsed.password)url=parsed}catch{}
  const host=url?.hostname||"";
- const provider=({gmail:"Gmail",attio:"Attio",hubspot:"HubSpot",granola:"Granola",codex:"Codex",claude:"Claude Code",slack:"Slack",notion:"Notion",linear:"Linear",user:"You",manual:"Manual",test:"Example"})[kind]||
+ const provider=({gmail:"Gmail",attio:"Attio",hubspot:"HubSpot",granola:"Granola",codex:"Codex",claude:"Claude Code",agy:"Anti Gravity",slack:"Slack",notion:"Notion",linear:"Linear",user:"You",manual:"Manual",test:"Example"})[kind]||
   (host==="mail.google.com"?"Gmail":host==="app.attio.com"?"Attio":/(^|\.)hubspot\.com$/.test(host)?"HubSpot":host.replace(/^www\./,"")||"Source");
- const entity=kind==="codex"||kind==="claude"?"":sourceEntity(s);
+ const entity=kind==="codex"||kind==="claude"||kind==="agy"?"":sourceEntity(s);
  const base=kind==="codex"?((D.threads||{})[ref]?.name||"Conversation"):
   kind==="claude"?((D.threads||{})[ref]?.name||"Claude Code session"):
+  kind==="agy"?((D.threads||{})[ref]?.name||"Antigravity session"):
   provider==="Gmail"?"Email":
   provider==="Attio"||provider==="HubSpot"?crmLabel(crmType(provider,kind,ref,url)):
   provider==="Granola"?"Meeting notes":
@@ -674,17 +675,18 @@ function sourceInfo(s){
   provider==="Linear"?"Issue":
   url?host.replace(/^www\./,""):"Saved reference";
  const label=entity?base+" · "+entity:base;
- const codex=kind==="codex",claude=kind==="claude",task=(D.threads||{})[ref];
+ const codex=kind==="codex",claude=kind==="claude",agy=kind==="agy",task=(D.threads||{})[ref];
  const codexLink=codex&&!!(task?.name||task?.cwd)&&THREAD_ID.test(ref);
  const claudeRef=claude?ref.replace(/^(?:claude:|claude\s+--resume\s+)/,""):"";
- const claudeCmd=claude&&THREAD_ID.test(claudeRef)?"claude --resume "+claudeRef:null;
- return {provider,label,host,href:codex?(codexLink?"codex://threads/"+encodeURIComponent(ref):null):claude?null:url?.href||null,codex,claude,claudeCmd};
+ const agyRef=agy?ref.replace(/^(?:agy:|agy\s+--resume\s+)/,""):"";
+ const resumeCmd=claude&&THREAD_ID.test(claudeRef)?"claude --resume "+claudeRef:agy&&THREAD_ID.test(agyRef)?"agy --resume "+agyRef:null;
+ return {provider,label,host,href:codex?(codexLink?"codex://threads/"+encodeURIComponent(ref):null):(claude||agy)?null:url?.href||null,codex,claude,agy,resumeCmd};
 }
 function srcHtml(s){
- const info=sourceInfo(s),{provider,label,href,codex,claude,claudeCmd,host}=info;
+ const info=sourceInfo(s),{provider,label,href,codex,claude,agy,resumeCmd,host}=info;
  const ask=typeof agentLabel==="function"?agentLabel():"Codex";
- const destination=claudeCmd?"Run this command in a terminal in this folder to open the source session.":href?(codex?"Paste the link into Codex chat to open the source conversation.":"Opens "+host+" in a new tab"):codex?"Source task unavailable on this machine. Ask "+ask+" to locate it.":claude?"Source session unavailable on this machine. Ask "+ask+" to locate it.":"No direct link saved. Ask "+ask+" to locate it.";
- const head=href&&codex?`${conversationTitleHtml((D.threads||{})[String(s.ref||"")]?.name)} ${threadCopyHtml(href)}`:claudeCmd?`${conversationTitleHtml((D.threads||{})[String(s.ref||"")]?.name)} ${threadCopyHtml(claudeCmd,"Copy resume command",claudeCmd)}`:href?`<a class="source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(destination)}">${esc(label)} <span aria-hidden="true">↗</span></a>`:`<span>${esc(label)}</span>`;
+ const destination=resumeCmd?"Run this command in a terminal in this folder to open the source session.":href?(codex?"Paste the link into Codex chat to open the source conversation.":"Opens "+host+" in a new tab"):codex?"Source task unavailable on this machine. Ask "+ask+" to locate it.":(claude||agy)?"Source session unavailable on this machine. Ask "+ask+" to locate it.":"No direct link saved. Ask "+ask+" to locate it.";
+ const head=href&&codex?`${conversationTitleHtml((D.threads||{})[String(s.ref||"")]?.name)} ${threadCopyHtml(href)}`:resumeCmd?`${conversationTitleHtml((D.threads||{})[String(s.ref||"")]?.name)} ${threadCopyHtml(resumeCmd,"Copy resume command",resumeCmd)}`:href?`<a class="source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(destination)}">${esc(label)} <span aria-hidden="true">↗</span></a>`:`<span>${esc(label)}</span>`;
  return `<div class="source-row"><div class="source-heading"><span class="source-provider">${esc(provider)}</span>${head}</div><p class="source-destination">${esc(destination)}</p></div>`;
 }
 const sourceList=list=>[...new Map((list||[]).map(s=>[JSON.stringify([s.kind,s.ref]),s])).values()];
@@ -2757,7 +2759,7 @@ function showCodexNotice(label=agentLabel()){
  notice.textContent='Opening '+label+' with a prepared message. Press Send there.';
  notice.hidden=false;clearTimeout(codexNoticeTimer);codexNoticeTimer=setTimeout(()=>{notice.hidden=true},8000);
 }
-document.addEventListener('click',e=>{const hitCodex=e.target.closest?.('a[href^="codex:"]'),hitClaude=e.target.closest?.('a[href^="claude-cli:"]');if(hitCodex||hitClaude)showCodexNotice(hitClaude?AGENTS.claude.label:agentLabel())});
+document.addEventListener('click',e=>{const hitCodex=e.target.closest?.('a[href^="codex:"]'),hitClaude=e.target.closest?.('a[href^="claude-cli:"]'),hitAgy=e.target.closest?.('a[href^="antigravity:"]');if(hitCodex||hitClaude||hitAgy)showCodexNotice(hitClaude?AGENTS.claude.label:hitAgy?AGENTS.antigravity.label:agentLabel())});
 if(typeof addEventListener==='function')addEventListener('blur',()=>{$('#codex-notice').hidden=true});
 function refreshPage(){
  const focused=document.activeElement;

@@ -62,6 +62,31 @@ outputs.set("plugins/gtm-brain/.claude-plugin/plugin.json", json({ name, display
 outputs.set(".claude-plugin/marketplace.json", json({ name: "gtm-brain", owner: author, description,
   plugins: [{ name, displayName, source: "./plugins/gtm-brain", description, category }] }));
 
+// Antigravity installs the same plugin folder using .antigravity-plugin/plugin.json and root mcp_config.json.
+// Never declare hooks, never include CODEX_HOME, and never hardcode GTM_BRAIN_RUN or GTM_BRAIN_TOOLSET so
+// background/compile runs can pass them via child env. Only the 6 core entry tools are eager; the rest
+// stay lazy via call_mcp_tool under Antigravity's eager cap.
+const AGY_EAGER_TOOLS = ["query", "remember", "ask_person", "approve_change", "compile_facts", "document"];
+outputs.set("plugins/gtm-brain/.antigravity-plugin/plugin.json", json({
+  name,
+  version,
+  description,
+  author,
+  license,
+  keywords,
+  logo: "assets/logo.png",
+}));
+outputs.set("plugins/gtm-brain/mcp_config.json", json({
+  mcpServers: {
+    gtm_brain: {
+      command: "node",
+      args: ["${PLUGIN_ROOT}/server/server.mjs"],
+      env: { GTM_BRAIN_HOST: "agy" },
+      tools: Object.fromEntries(AGY_EAGER_TOOLS.map(t => [t, { eager: true }])),
+    },
+  },
+}));
+
 // Prepare every output before writing, so a missing marker cannot leave a partial refresh.
 const current = path => { try { return read(path); } catch { return null; } };
 const stale = [...outputs].filter(([path, text]) => current(path) !== text);

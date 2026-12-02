@@ -198,11 +198,13 @@ export function runModel(prompt, { timeout = TIMEOUT_MS() } = {}) {
   const h = host().capture, stand = process.env.GTM_BRAIN_CAPTURE_MODEL;
   const { cmd, args } = stand ? { cmd: /\.m?js$/.test(stand) ? process.execPath : stand, args: /\.m?js$/.test(stand) ? [stand] : [] } : h.command();
   const cwd = mkdtempSync(join(tmpdir(), "gtm-brain-capture-"));   // an empty folder: no rulebook, no files to read
+  if (!stand && h.prepare) h.prepare(cwd);
   return new Promise(done => {
     let out = "", err = "", timedOut = false, settled = false;
     const finish = r => { if (settled) return; settled = true; clearTimeout(timer); try { rmSync(cwd, { recursive: true, force: true }); } catch {} done(r); };
     const grouped = process.platform !== "win32";
-    const child = spawn(cmd, args, { cwd, detached: grouped, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GTM_BRAIN_RUN: "capture" } });
+    const baseEnv = { ...process.env, GTM_BRAIN_RUN: "capture" };
+    const child = spawn(cmd, args, { cwd, detached: grouped, stdio: ["pipe", "pipe", "pipe"], env: !stand && h.env ? h.env(baseEnv) : baseEnv });
     const kill = sig => { try { grouped ? process.kill(-child.pid, sig) : child.kill(sig); } catch {} };
     const timer = setTimeout(() => { timedOut = true; kill("SIGTERM"); setTimeout(() => kill("SIGKILL"), 1000).unref(); }, timeout);
     child.stdout.on("data", d => { out += d; }); child.stderr.on("data", d => { err += d; });

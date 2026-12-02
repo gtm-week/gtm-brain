@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Replace <PLUGIN_ROOT> and /Users/YOU with absolute paths on this machine.
      Include ~/.local/bin and your Node bin directory in PATH, and use a user-private log file under ~/Library/Logs.
-     Optional: uncomment GTM_BRAIN_HOST=claude below when running on Claude Code. -->
+     Optional: uncomment GTM_BRAIN_HOST=claude below for Claude Code, or GTM_BRAIN_HOST=agy for Antigravity. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>io.gtm-brain.compile</string>
