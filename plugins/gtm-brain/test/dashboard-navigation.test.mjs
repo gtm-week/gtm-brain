@@ -275,6 +275,15 @@ test('Codex project opening selects its overview while plain links keep All comp
  assert.equal(page(D,{route:'#view=home&project=missing'}).run('view'),'home');
 });
 
+test('dashboard chat links follow the selected agent and preserve the project folder',()=>{
+ const D=fixture();D.projects=[{slug:'research',title:'Research',path:'/tmp/Research',contexts:['market'],loaded:['market'],pointer:true}];
+ const p=page(D,{route:'#view=home&project=research',saved:new Map([['gtm-brain-agent','claude']])});
+ const claude=new URL(p.run('chatDraft().href'));
+ assert.equal(claude.protocol,'claude-cli:');assert.equal(claude.searchParams.get('cwd'),'/tmp/Research');assert.match(claude.searchParams.get('q'),/GTM Brain/);
+ const chooser=p.node('#agent-picker');chooser.value='codex';p.listeners.change.forEach(fn=>fn({target:chooser}));
+ assert.equal(p.run('activeAgent'),'codex');
+});
+
 
 test('Back appears only inside a detail and returns to its parent directory',()=>{
  const p=page(fixture(),{route:'#view=home'});
