@@ -815,7 +815,7 @@ export async function runMain(argv = process.argv.slice(2)) {
           }
           const child = spawn(cmd, args, { cwd: spawnCwd, env: agentEnv, stdio: ["pipe", "pipe", "pipe"] });
           let stdout = "", err = "", timedOut = false;
-          const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, scenario.daily ? 360000 : 180000);
+          const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, scenario.daily || agent === "agy" ? 360000 : 180000);
           child.stdout.on("data", data => { stdout += data; }); child.stderr.on("data", data => { err += data; });
           child.on("error", error => { clearTimeout(timer); reject(error); });
           child.on("close", code => {

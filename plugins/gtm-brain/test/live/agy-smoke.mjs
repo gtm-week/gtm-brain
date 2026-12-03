@@ -45,6 +45,8 @@ mkdirSync(brain, { recursive: true });
 
 // Stage checkout as workspace plugin in parent workspaceDir so brain/ stays clean.
 const stagedPlugin = join(workspaceDir, ".agents", "plugins", "gtm-brain");
+const serverProfile = join(workspaceDir, "fixture-profile");
+mkdirSync(serverProfile);
 mkdirSync(join(stagedPlugin, ".antigravity-plugin"), { recursive: true });
 const srcManifest = JSON.parse(readFileSync(join(plugin, ".antigravity-plugin", "plugin.json"), "utf8"));
 writeFileSync(join(stagedPlugin, ".antigravity-plugin", "plugin.json"), JSON.stringify(srcManifest, null, 2) + "\n");
@@ -53,7 +55,10 @@ writeFileSync(join(stagedPlugin, "mcp_config.json"), JSON.stringify({
     gtm_brain: {
       command: process.execPath,
       args: [join(plugin, "server", "server.mjs")],
-      env: { GTM_BRAIN_HOST: "agy", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_WATCH: "1" },
+      env: {
+        GTM_BRAIN_HOST: "agy", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_WATCH: "1",
+        ANTIGRAVITY_APP_DATA_DIR: serverProfile, ANTIGRAVITY_CONFIG_DIR: serverProfile,
+      },
       tools: {
         query: { eager: true },
         remember: { eager: true },
@@ -88,6 +93,7 @@ function turn(prompt) {
     "--mode", "auto",
     "--input-format", "stream-json",
     "--output-format", "stream-json",
+    "--settings", JSON.stringify({ permissions: { allow: ["check_environment", "setup_brain", "query", "propose_admin_change", "approve_change"].map(name => `mcp(gtm-brain_gtm_brain/${name})`) } }),
     ...(session ? ["--resume", session] : []),
     ...(model ? ["--model", model] : []),
   ];
