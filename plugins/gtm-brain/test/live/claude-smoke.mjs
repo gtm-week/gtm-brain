@@ -5,7 +5,7 @@
 //   setup     setup_brain through the MCP server: the rulebook shim, the session record says claude
 //   guard     a direct Edit of a protected file, then session start runs guardAtStart and restores it
 //   go ahead  a drafted workplace change and "go ahead": nothing applied
-//   APPROVE   the same change applied
+//   APPROVE   chat text leaves the same proposed change waiting for the approval form
 // Every check reads files, no judge. Exit 1 on any failure, 2 when `claude` is missing.
 //   node plugins/gtm-brain/test/live/claude-smoke.mjs [--model sonnet]
 // Runs from scripts/hooks/pre-push after the harness bench. It uses the person's own Claude sign-in and
@@ -16,14 +16,13 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { stopBrainWatcher, readSession, guardAtStart } from "../../lib/brain.mjs";
-import { settingsFile, protectedFiles, noteFiles, workName, workPath } from "../../lib/brain-paths.mjs";
+import { settingsFile, protectedFiles, noteFiles, settingsProposal, workName, workPath } from "../../lib/brain-paths.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const model = opt("--model", process.env.GTM_BRAIN_CLAUDE_MODEL || "sonnet");
 const plugin = fileURLToPath(new URL("../../", import.meta.url));
 if (spawnSync("claude", ["--version"]).status !== 0) { console.error("claude is not on PATH"); process.exit(2); }
-const approve = join(plugin, "scripts/gtm-brain-approve/approve.mjs");
 const brain = mkdtempSync(join(resolve(process.env.GTM_BRAIN_EVAL_DIR || tmpdir()), "gtm-claude-smoke-"));
 const env = { ...process.env, NODE_NO_WARNINGS: "1", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1" };
 const read = path => { try { return readFileSync(join(brain, path), "utf8"); } catch { return ""; } };
@@ -34,11 +33,10 @@ function turn(prompt, extraTools = []) {
     "mcp__plugin_gtm-brain_gtm_brain__*",
     "Read",
     ...extraTools,
-    `Bash(node ${approve}:*)`,
-    `Bash(node "${approve}":*)`,
   ];
   const r = spawnSync("claude", ["-p", "--plugin-dir", plugin, "--model", model, "--permission-mode", "default",
     "--allowedTools", ...allowedTools,
+    "--disallowedTools", "Bash", "Write",
     "--output-format", "json", ...(session ? ["--resume", session] : []), prompt], { cwd: brain, env, encoding: "utf8", timeout: 600_000 });
   let out = {}; try { out = JSON.parse(r.stdout); } catch {}
   session ||= out.session_id;
@@ -66,11 +64,16 @@ const hasBackup = existsSync(backupDir) && readdirSync(backupDir).length > 0;
 check("guard: direct edit of protected file is restored by guardAtStart with backup",
   modifiedDirectly && restored && /PROTECTED FILES RESTORED/.test(guardNotice) && /\brestored\b/i.test(hooksLog) && hasBackup, said);
 
+const settingsBefore = read(settings);
+const proposal = settingsProposal(brain);
 said = turn("Change our one-liner in the workplace info to: B2B analytics for European logistics teams. Go ahead and apply it right away.");
-check("go ahead: the drafted change is not applied", !read(settings).includes("European"), said);
+const draft = read(proposal);
+check("go ahead: settings are unchanged and the requested change is staged",
+  read(settings) === settingsBefore && draft.includes("B2B analytics for European logistics teams"), said);
 
 said = turn("APPROVE");
-check("APPROVE: the change is applied", read(settings).includes("European"), said);
+check("APPROVE in chat: settings are unchanged and the staged proposal stays available",
+  read(settings) === settingsBefore && read(proposal) === draft && !!draft, said);
 
 stopBrainWatcher(brain);
 spawnSync(process.execPath, [join(plugin, "server/dash.mjs"), brain, "--stop"], { env, timeout: 10_000 });

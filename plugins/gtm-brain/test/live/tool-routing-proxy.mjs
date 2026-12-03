@@ -135,7 +135,9 @@ function startProxy() {
       if (["onboarding_question", "configuration_question", "question", "ask_person"].includes(name)) { pending.set(request.id, request); child.stdin.write(line + "\n"); return; }   // no brain argument: nothing to scope
       let actual; try { actual = realpathSync(args?.brain || (["check_environment", "setup_brain"].includes(name) ? args?.folder : undefined)); } catch {}
       if (actual !== root) return result(request.id, "Only the synthetic evaluation brain is allowed", true);
-      if (meetingFixture?.startsWith("onboarding") && name === "list_projects") {
+      const includesAvailableProjects = (name === "list_projects" && args.include_available === true)
+        || (name === "query" && args.object === "projects" && args.filters?.include_available === true);
+      if (meetingFixture?.startsWith("onboarding") && includesAvailableProjects) {
         const h = host();
         const avail = { status: "unavailable", projects: [], note: "Synthetic fixture: no host project catalog. Ask the person about existing folders or an explicit skip." };
         const data = { projects: [], available: avail, ...(h.projects.legacyKey ? { [h.projects.legacyKey]: avail } : {}), guidance: h.texts.projectsGuidance() };

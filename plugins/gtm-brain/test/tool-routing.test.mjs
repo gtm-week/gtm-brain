@@ -13,6 +13,7 @@ import {
   buildMcpEnv,
   buildTurnCommand,
   parseClaudeStreamJson,
+  usedClaudeSkill,
 } from "./live/tool-routing.mjs";
 import { ALLOWED_TOOLS, BASE_ALLOWED_TOOLS, buildAllowedTools, pickFormAnswer } from "./live/tool-routing-proxy.mjs";
 import { skillCases } from "./live/skill-cases.mjs";
@@ -42,7 +43,7 @@ test("parseClaudeStreamJson extracts normalized tool calls, Skill calls, and cac
       type: "assistant",
       message: {
         content: [
-          { type: "tool_use", name: "Skill", input: { skill: "gtm-brain:gtmb-todo", args: "" } },
+          { type: "tool_use", id: "skill-todo", name: "Skill", input: { skill: "gtm-brain:gtmb-todo", args: "" } },
           { type: "tool_use", name: "mcp__gtm_brain_eval__query", input: { object: "status" } },
           { type: "tool_use", name: "mcp__gtm_brain_eval__remember", input: { content: "Saved." } },
         ],
@@ -73,6 +74,14 @@ test("parseClaudeStreamJson extracts normalized tool calls, Skill calls, and cac
   assert.deepEqual(parsed.tokens, { input: 460, cached: 300, output: 55 });
   assert.deepEqual(parsed.toolUses.map(t => t.tool), ["Skill", "query", "remember"]);
   assert.deepEqual(parsed.skillCalls, [{ skill: "gtm-brain:gtmb-todo", args: "" }]);
+  assert.equal(usedClaudeSkill(parsed, "gtmb-todo"), false, "an invocation alone is insufficient");
+  const withResult = (id, is_error) => parseClaudeStreamJson(events + "\n" + JSON.stringify({
+    type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error, content: "Skill result" }] },
+  }));
+  assert.equal(usedClaudeSkill(withResult("other", false), "gtmb-todo"), false);
+  assert.equal(usedClaudeSkill(withResult("skill-todo", true), "gtmb-todo"), false);
+  assert.equal(usedClaudeSkill(withResult("skill-todo", false), "gtmb-offer"), false);
+  assert.equal(usedClaudeSkill(withResult("skill-todo", false), "gtmb-todo"), true);
 });
 
 test("parseClaudeStreamJson fails on MCP init errors, missing proxy server, duplicate gtm_brain server, or quota errors", () => {
@@ -232,10 +241,15 @@ test("tool-routing-proxy.mjs allows modernized tools, answers ask_person schemas
 
   const alias = join(outer, "brain-alias");
   symlinkSync(brain, alias, "dir");
-  const projRes = await rpc("tools/call", { name: "list_projects", arguments: { brain: alias, include_available: true } });
+  assert.ok(names.has("query"));
+  assert.ok(!names.has("list_projects"), "the project view is advertised through query");
+  const projRes = await rpc("tools/call", {
+    name: "query", arguments: { brain: alias, object: "projects", filters: { include_available: true } },
+  });
   const projPayload = JSON.parse(projRes.result.content[0].text);
   assert.equal(projPayload.codex, undefined);
   assert.equal(projPayload.available.status, "unavailable");
+  assert.match(projPayload.available.note, /Synthetic fixture/);
   assert.match(projPayload.guidance, /Claude Code/);
 
   const blockedRes = await rpc("tools/call", { name: "share_brain", arguments: { brain } });

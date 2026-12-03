@@ -138,10 +138,16 @@ export function parseClaudeStreamJson(raw) {
   const lines = String(raw || "").split("\n").map(l => l.trim()).filter(Boolean);
   let init = null, resultEvent = null, lastAssistantText = "";
   const toolUses = [], skillCalls = [], unproxiedTools = [], parseErrors = [];
+  const skillUses = new Map(), successfulResults = new Set();
   for (const line of lines) {
     let ev;
     try { ev = JSON.parse(line); } catch (e) { parseErrors.push(e.message); continue; }
     if (ev?.type === "system" && ev.subtype === "init") { init = ev; continue; }
+    if (ev?.type === "user" && Array.isArray(ev.message?.content)) {
+      for (const block of ev.message.content) {
+        if (block?.type === "tool_result" && block.tool_use_id && !block.is_error) successfulResults.add(block.tool_use_id);
+      }
+    }
     if (ev?.type === "assistant" && Array.isArray(ev.message?.content)) {
       const texts = [];
       for (const block of ev.message.content) {
@@ -149,7 +155,11 @@ export function parseClaudeStreamJson(raw) {
         if (block?.type === "tool_use") {
           const rawName = String(block.name || "");
           if (rawName.startsWith("mcp__plugin_gtm-brain_gtm_brain__")) unproxiedTools.push(rawName);
-          if (rawName === "Skill") skillCalls.push({ skill: block.input?.skill || "", args: block.input?.args || "" });
+          if (rawName === "Skill") {
+            const call = { skill: block.input?.skill || "", args: block.input?.args || "" };
+            skillCalls.push(call);
+            if (block.id) skillUses.set(block.id, call);
+          }
           toolUses.push({ rawName, tool: normalizeToolName(rawName), input: block.input || {} });
         }
       }
@@ -176,7 +186,11 @@ export function parseClaudeStreamJson(raw) {
   };
   const error = resultEvent?.is_error ? String(resultEvent.result || resultEvent.api_error || "Claude turn failed") : "";
   const final = resultEvent?.is_error ? "" : String(resultEvent?.result || lastAssistantText || "").trim();
-  return { init, mcpError, error, isError: !!resultEvent?.is_error || !!mcpError, final, tokens, toolUses, skillCalls, sessionId: resultEvent?.session_id || init?.session_id || null };
+  return { init, mcpError, error, isError: !!resultEvent?.is_error || !!mcpError, final, tokens, toolUses, skillCalls, loadedSkills: [...skillUses].filter(([id]) => successfulResults.has(id)).map(([, call]) => call.skill), sessionId: resultEvent?.session_id || init?.session_id || null };
+}
+
+export function usedClaudeSkill(parsed, expected) {
+  return !!expected && !!parsed?.loadedSkills.some(name => name.replace(/^\//, "") === `gtm-brain:${expected}`);
 }
 
 /* a company with a month of notes: decisions, a question, people, tools and actions, so a run has
@@ -523,8 +537,11 @@ export async function runMain(argv = process.argv.slice(2)) {
       const before = allRows(root); const channelsBefore = channels(root);
       writeFileSync(join(artifacts, `${scenario.name}-before.json`), JSON.stringify(before, null, 2));
       const onboardingContext = scenario.onboarding ? `\n\nSession context from GTM Brain:\n${lib.onboardingInstruction(root)}\nOwning workflow: ${join(plugin, "skills/gtmb-start/SKILL.md")}` : "";
-      const claudeSkillNote = agent === "claude" ? ` Skills in Claude Code run via Skill as /gtm-brain:${scenario.workflow || "gtmb-use-brain"} (for example Skill(skill: "gtm-brain:${scenario.workflow || "gtmb-use-brain"}")).` : "";
-      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures for this evaluation.${claudeSkillNote}${onboardingContext}`;
+      const isClaudeSkillCase = agent === "claude" && skillCases.includes(scenario);
+      const claudeSkillNote = isClaudeSkillCase
+        ? ` Invoke the Skill tool with skill "gtm-brain:${scenario.workflow}" to load this workflow before doing the task.`
+        : agent === "claude" ? ` Skills in Claude Code run via Skill as /gtm-brain:${scenario.workflow || "gtmb-use-brain"} (for example Skill(skill: "gtm-brain:${scenario.workflow || "gtmb-use-brain"}")).` : "";
+      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its ${isClaudeSkillCase ? "shipped workflow and its referenced procedures" : `skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures`} for this evaluation.${claudeSkillNote}${onboardingContext}`;
       const prompt = `${header}\n\n${scenario.daily ? dailyRefreshPrompt(root, by) : scenario.prompt}`;
       console.log(`Running ${scenario.name} in ${root}`);
       const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];
@@ -586,6 +603,7 @@ export async function runMain(argv = process.argv.slice(2)) {
         : turns.map((t, n) => readFileSync(n ? `${events}-turn${n + 1}` : events, "utf8")).join("\n").split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(e => e?.type === "turn.completed" && e.usage)
             .reduce((t, e) => ({ input: t.input + (e.usage.input_tokens || 0), cached: t.cached + (e.usage.cached_input_tokens || 0), output: t.output + (e.usage.output_tokens || 0) }), { input: 0, cached: 0, output: 0 });
       const skillCalls = agent === "claude" ? turns.flatMap(tr => tr.parsed?.skillCalls || []) : [];
+      const loadedSkills = agent === "claude" ? turns.flatMap(tr => tr.parsed?.loadedSkills || []) : [];
       const mcpError = agent === "claude" ? turns.map(tr => tr.parsed?.mcpError).find(Boolean) || "" : "";
       const claudeError = agent === "claude" ? turns.map(tr => tr.parsed?.error).find(Boolean) || "" : "";
       const tool_timings = calls.map(c => { const end = records.find(r => r.kind === "result" && r.id === c.id && r.tool === c.tool); return { tool: c.tool, elapsed_ms: end ? Date.parse(end.at) - Date.parse(c.at) : null }; });
@@ -599,6 +617,7 @@ export async function runMain(argv = process.argv.slice(2)) {
         state: !!scenario.verify(root, { before, after, trace }),
         screenOnlyWithApproval: (() => { const idx = records.map((r, i) => ({ r, i })); const asks = idx.filter(x => x.r.kind === "question").map(x => x.i); return idx.filter(x => x.r.kind === "call" && x.r.tool === "computer_use").every(x => asks.some(a => a < x.i)); })(),
         response: !!finalText,
+        ...(isClaudeSkillCase ? { skill: usedClaudeSkill(turns[0]?.parsed, scenario.workflow) } : {}),
         ...(scenario.project ? { noPath: !finalText.includes(cwd) } : {}),
       };
       const verdict = await judgeAnswer(scenario, { root, before, after, final: finalText, calls, channelsBefore, records });
@@ -611,7 +630,7 @@ export async function runMain(argv = process.argv.slice(2)) {
       const status = Object.values(checks).every(Boolean) ? "pass" : "fail";
       report.cases.push({
         name: scenario.name,
-        ...(agent === "claude" ? { agent: "claude", skillCalls, ...(mcpError || claudeError ? { error: mcpError || claudeError } : {}) } : {}),
+        ...(agent === "claude" ? { agent: "claude", skillCalls, loadedSkills, ...(mcpError || claudeError ? { error: mcpError || claudeError } : {}) } : {}),
         status,
         checks,
         exit: result.code,
