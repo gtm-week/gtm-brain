@@ -25,7 +25,7 @@ Show the exact account and proposed batch. Obtain the person's yes before CRM wr
 
 ## 3. Capture the business logic
 
-Use the four decisions in [the method](references/method.md). As each consequential choice is made, use remember in the fitting context. Include the question, evidence or alternatives, the person's exact words, their stated reason and the practical consequence. Leave a reason unstated if none was given. Mark provisional choices. Cite the conversation and genuine CRM references. On revision append a new decision referencing the earlier one. Keep private examples in the person's brain.
+Use the four decisions in [the method](references/method.md). As each consequential choice is made, use remember in the fitting context. Include the question, evidence or alternatives, the person's exact words, their stated reason and the practical consequence. Leave a reason unstated if none was given. Mark provisional choices. For a choice made in chat, let remember attach the session source. Add CRM evidence as a direct returned URL or provider:reference. Verify the tool accepted the memory before reporting it saved. On revision append a new decision referencing the earlier one. Keep private examples in the person's brain.
 
 ## 4. Keep one current architecture and run a manual trial
 
