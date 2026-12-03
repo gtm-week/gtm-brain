@@ -127,13 +127,6 @@ function startProxy() {
         log({ kind: "result", id: request.id, tool: name, result: data });
         return result(request.id, JSON.stringify(data));
       }
-      if (meetingFixture?.startsWith("onboarding") && name === "list_projects" && args?.brain === root) {
-        const h = host();
-        const avail = { status: "unavailable", projects: [], note: "Synthetic fixture: no host project catalog. Ask the person about existing folders or an explicit skip." };
-        const data = { projects: [], available: avail, ...(h.projects.legacyKey ? { [h.projects.legacyKey]: avail } : {}), guidance: h.texts.projectsGuidance() };
-        log({ kind: "result", id: request.id, tool: name, result: data });
-        return result(request.id, JSON.stringify(data));
-      }
       if (!allowed.has(name)) return result(request.id, "Operation outside this synthetic evaluation", true);
       if (name === "link_project") {
         let parent; try { parent = realpathSync(dirname(resolve(args.path))); } catch {}
@@ -142,6 +135,13 @@ function startProxy() {
       if (["onboarding_question", "configuration_question", "question", "ask_person"].includes(name)) { pending.set(request.id, request); child.stdin.write(line + "\n"); return; }   // no brain argument: nothing to scope
       let actual; try { actual = realpathSync(args?.brain || (["check_environment", "setup_brain"].includes(name) ? args?.folder : undefined)); } catch {}
       if (actual !== root) return result(request.id, "Only the synthetic evaluation brain is allowed", true);
+      if (meetingFixture?.startsWith("onboarding") && name === "list_projects") {
+        const h = host();
+        const avail = { status: "unavailable", projects: [], note: "Synthetic fixture: no host project catalog. Ask the person about existing folders or an explicit skip." };
+        const data = { projects: [], available: avail, ...(h.projects.legacyKey ? { [h.projects.legacyKey]: avail } : {}), guidance: h.texts.projectsGuidance() };
+        log({ kind: "result", id: request.id, tool: name, result: data });
+        return result(request.id, JSON.stringify(data));
+      }
       const requestedContexts = [args.context, ...(Array.isArray(args.contexts) ? args.contexts : []), ...(Array.isArray(args.memories) ? args.memories.map(m => m?.context) : [])].filter(c => c !== undefined);
       const known = contexts();
       if (requestedContexts.some(c => !known.has(c))) return result(request.id, "Only existing synthetic contexts are allowed", true);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
@@ -153,7 +153,7 @@ test("tool-routing.mjs --dry-run prints exact Claude and Codex plans cleanly wit
 
   const defaultOut = execFileSync(process.execPath, [routingScript, "skills", "--dry-run"], { encoding: "utf8" }).trim();
   const codexOut = execFileSync(process.execPath, [routingScript, "skills", "--agent", "codex", "--dry-run"], { encoding: "utf8" }).trim();
-  const norm = s => s.replace(/\/tmp\/gtm-routing-plan-[A-Za-z0-9]+/g, "/tmp/PLAN");
+  const norm = s => s.replace(/gtm-routing-plan-[A-Za-z0-9]+/g, "gtm-routing-plan-FIXTURE");
   assert.equal(defaultOut.split("\n").length, skillCases.length);
   assert.equal(norm(defaultOut), norm(codexOut));
   assert.match(codexOut, /codex exec --ignore-user-config --ephemeral --json --sandbox read-only/);
@@ -230,7 +230,9 @@ test("tool-routing-proxy.mjs allows modernized tools, answers ask_person schemas
     assert.ok(names.has(required), `proxy tools/list includes ${required}`);
   }
 
-  const projRes = await rpc("tools/call", { name: "list_projects", arguments: { brain, include_available: true } });
+  const alias = join(outer, "brain-alias");
+  symlinkSync(brain, alias, "dir");
+  const projRes = await rpc("tools/call", { name: "list_projects", arguments: { brain: alias, include_available: true } });
   const projPayload = JSON.parse(projRes.result.content[0].text);
   assert.equal(projPayload.codex, undefined);
   assert.equal(projPayload.available.status, "unavailable");

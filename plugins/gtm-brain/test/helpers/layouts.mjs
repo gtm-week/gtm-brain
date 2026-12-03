@@ -78,8 +78,15 @@ export function toLayout1(root, git) {
 
 /* Every file outside work/, .git/ and the test's profile, by content. */
 export function tree(root) {
-  return Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter(e => e.isFile()).map(e => join(e.parentPath, e.name).slice(root.length + 1))
-    .filter(p => !/^(work|\.gtm-brain|\.git|profile)\//.test(p)).sort().map(p => [p, readFileSync(join(root, p), "utf8")]));
+  const files = [];
+  function walk(dir) {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isFile()) files.push(path);
+      if (entry.isDirectory() && (dir || ![".git", ".gtm-brain", "work", "profile"].includes(entry.name))) walk(path);
+    }
+  }
+  walk("");
+  return Object.fromEntries(files.sort().map(path => [path, readFileSync(join(root, path), "utf8")]));
 }
 export const exists = (root, p) => existsSync(join(root, p));
