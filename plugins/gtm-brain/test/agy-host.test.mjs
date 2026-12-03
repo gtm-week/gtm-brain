@@ -742,15 +742,35 @@ if (a === "plugin list --json") {
   const afterUsed = JSON.parse(readFileSync(join(workDir(root), "tools.json"), "utf8"));
   assert.equal(afterUsed.hubspot.test, "ok");
 
-  // advisor.mjs excludes gtm-brain_gtm_brain from unlisted tools and recurring actions
-  writeFileSync(join(workDir(root), "tool-usage.jsonl"), JSON.stringify({ at: new Date().toISOString(), server: "gtm-brain_gtm_brain", name: "query", error: false }) + "\n");
+  // advisor.mjs excludes gtm-brain_gtm_brain from unlisted tools and treats its recurring actions as internal operations
+  writeFileSync(join(workDir(root), "tool-usage.jsonl"), [
+    JSON.stringify({ at: "2026-11-05T10:00:00Z", server: "gtm-brain_gtm_brain", name: "query", error: false }),
+    JSON.stringify({ at: "2026-11-05T10:05:00Z", server: "linear", name: "list_issues", error: false }),
+  ].join("\n") + "\n");
   for (const day of ["2026-11-01T10:00:00Z", "2026-11-02T10:00:00Z", "2026-11-03T10:00:00Z"]) {
     lib.appendMemory(root, "company", { authors: ["ann-lee"], content: `Checked ${day}.`, at: day, actions: [{ tool: "gtm-brain_gtm_brain", action: "query" }] });
   }
-  const advOut = JSON.parse(execFileSync(process.execPath, [join(P, "scripts/gtm-brain-advisor/advisor.mjs"), root, "--json"], { cwd: root, encoding: "utf8", env }));
+  const advOut = JSON.parse(execFileSync(process.execPath, [join(P, "scripts/gtm-brain-advisor/advisor.mjs"), root, "--json"], {
+    cwd: root, encoding: "utf8", env: { ...env, GTM_BRAIN_NOW: "2026-11-10T00:00:00Z" },
+  }));
   assert.equal(advOut.findings.some(f => f.key === "tool-unlisted" && /gtm-brain_gtm_brain/.test(f.what)), false);
+  assert.equal(advOut.findings.some(f => f.key === "tool-unlisted" && /\blinear\b/i.test(f.what)), true);
   const recFinding = advOut.findings.find(f => f.key === "recurring-action" && /gtm-brain_gtm_brain/.test(f.what));
-  if (recFinding) assert.match(recFinding.do, /GTM Brain operation/);
+  assert.ok(recFinding, "recurring-action finding must fire deterministically within GTM_BRAIN_NOW window");
+  assert.match(recFinding.do, /GTM Brain operation/);
+  assert.doesNotMatch(recFinding.do, /make a skill/);
+
+  // Real user connector recurring across 3+ days gets a skill suggestion (unlike gtm-brain_gtm_brain)
+  for (const day of ["2026-12-01T10:00:00Z", "2026-12-02T10:00:00Z", "2026-12-03T10:00:00Z"]) {
+    lib.appendMemory(root, "company", { authors: ["ann-lee"], content: `Updated HubSpot ${day}.`, at: day, actions: [{ tool: "hubspot", action: "update deal" }] });
+  }
+  const advUserOut = JSON.parse(execFileSync(process.execPath, [join(P, "scripts/gtm-brain-advisor/advisor.mjs"), root, "--json"], {
+    cwd: root, encoding: "utf8", env: { ...env, GTM_BRAIN_NOW: "2026-12-10T00:00:00Z" },
+  }));
+  const userRecFinding = advUserOut.findings.find(f => f.key === "recurring-action" && /hubspot: update deal/.test(f.what));
+  assert.ok(userRecFinding, "real user connector must emit recurring-action skill suggestion");
+  assert.match(userRecFinding.do, /make a skill for "update deal" in hubspot/);
+  assert.doesNotMatch(userRecFinding.do, /GTM Brain operation/);
 
   // Corrupt token file degrades OAuth HTTP server cleanly to unknown (never connected)
   writeFileSync(join(appDir, "mcp_oauth_tokens.json"), "{corrupt-json");
