@@ -43,6 +43,12 @@ export const isChatSource = s => !!s && CHAT_KINDS.includes(s.kind);
 /* Each host's own home folder in a project: the other hosts' are off limits (texts.foreign). */
 export const HOST_DIRS = [".codex", ".claude", ".gemini"];
 export const PROJECT_SKILL_DIRS = [".agents/skills", ".claude/skills"];
+export const COMPILE_TOOLS = Object.freeze(["compile_facts", "compile_apply", "compile_entity", "entity_facts", "render_dashboard", "query"]);
+const AGY_COMPILE_SETTINGS = JSON.stringify({
+  permissions: { allow: ["gtm-brain_gtm_brain", "gtm_brain"].flatMap(server =>
+    COMPILE_TOOLS.map(tool => `mcp(${server}/${tool})`)) },
+});
+
 
 export function hostId(env = process.env) {
   const id = env.GTM_BRAIN_HOST || env.GTM_OS_HOST || "codex";
@@ -1308,7 +1314,7 @@ const ADAPTERS = {
           "--output-format", "stream-json",
         ];
         if (!opts?.connectors) {
-          args.push("--settings", JSON.stringify({ permissions: { allow: ["mcp(gtm_brain/*)"] } }));
+          args.push("--settings", AGY_COMPILE_SETTINGS);
         }
         return { cmd: "agy", args };
       },
@@ -1326,14 +1332,9 @@ const ADAPTERS = {
         const outIdx = args.indexOf("--output-format");
         if (outIdx < 0 || args[outIdx + 1] !== "stream-json") return false;
         const settingsIdx = args.indexOf("--settings");
-        if (settingsIdx >= 0) {
-          try {
-            const parsed = JSON.parse(args[settingsIdx + 1]);
-            const allow = parsed?.permissions?.allow;
-            if (Array.isArray(allow) && allow.some(x => x !== "mcp(gtm_brain/*)")) return false;
-          } catch { return false; }
-        }
-        return true;
+        return settingsIdx >= 0 && args[settingsIdx + 1] === AGY_COMPILE_SETTINGS &&
+          !args.slice(settingsIdx + 2).some(arg => /^--settings(?:=|$)/.test(arg)) &&
+          !args.slice(0, settingsIdx).some(arg => arg.startsWith("--settings="));
       },
       parseUsage: stdout => withZeroUsage(parseAgyOutput(stdout)),
     },

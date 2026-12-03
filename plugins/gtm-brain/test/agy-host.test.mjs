@@ -463,12 +463,18 @@ test("AC3b & Break (privilege edge, resource exhaustion, interrupted flow, repla
   const validArgs = host(agyEnv).compile.command(P, "schedule").args;
   assert.equal(host(agyEnv).compile.validateArgs(validArgs), true);
   assert.deepEqual(validArgs.slice(0, 10), ["-p", "", "--sandbox", "--disable-slash-commands", "--mode", "auto", "--input-format", "stream-json", "--output-format", "stream-json"]);
+  const settings = validArgs.indexOf("--settings");
+  const { allow } = JSON.parse(validArgs[settings + 1]).permissions;
+  const toolNames = ["compile_facts", "compile_apply", "compile_entity", "entity_facts", "render_dashboard", "query"];
+  assert.deepEqual(allow, ["gtm-brain_gtm_brain", "gtm_brain"].flatMap(server => toolNames.map(tool => `mcp(${server}/${tool})`)));
   for (const bad of [
     [...validArgs, "--dangerously-skip-permissions"],
     [...validArgs, "--allow-dangerously-skip-permissions"],
     ["-p", "--sandbox", "--disable-slash-commands", "--mode", "auto", "--input-format", "stream-json", "--output-format", "stream-json"],
     validArgs.map(x => x === "auto" ? "accept-edits" : x),
-    validArgs.map(x => x.includes("mcp(gtm_brain/*)") ? JSON.stringify({ permissions: { allow: ["*"] } }) : x),
+    validArgs.slice(0, settings),
+    [...validArgs, "--settings", '{"permissions":{"allow":["*"]}}'],
+    validArgs.map((x, i) => i === settings + 1 ? '{"permissions":{"allow":["*"]}}' : x),
     [],
   ]) assert.equal(host(agyEnv).compile.validateArgs(bad), false, `must reject ${JSON.stringify(bad)}`);
 
@@ -529,7 +535,7 @@ console.log(JSON.stringify({ event: "result", status: "SUCCESS", conversation_id
   assert.equal(overRes.status, 0, overRes.stderr);
   assert.match(overRes.stdout, /truncated at buffer limit/);
 
-  // Non-slim connectors command keeps connectors accessible (no mcp(gtm_brain/*)-only restriction)
+  // The optional connector refresh run needs its connected source tools.
   const connCmd = host(agyEnv).compile.command(P, "schedule", undefined, { slim: false, connectors: true });
   assert.equal(connCmd.args.includes("--settings"), false);
 
