@@ -130,6 +130,8 @@ agy plugin install https://github.com/gtm-week/gtm-brain/tree/main/plugins/gtm-b
 ./scripts/dev-install.sh --agy
 ```
 
+The native installer does not record the original URL. GTM Brain checks the documented GitHub source for updates unless you installed with `dev-install.sh --agy` or supplied `GTM_BRAIN_SOURCE` in Antigravity's environment.
+
 If you previously added a standalone `gtm_brain` entry to `~/.gemini/config/mcp_config.json`, remove it (`agy mcp remove gtm_brain`) so the plugin's `mcp_config.json` is the only server.
 
 Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. What differs:

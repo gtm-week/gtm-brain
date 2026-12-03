@@ -2,9 +2,9 @@
 // update.mjs for Antigravity (lib/host.mjs names it): refresh the installed plugin through `agy plugin`.
 // No brain files or brain commits are involved, apart from --brain's rules refresh by the new version.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { host } from "../../lib/host.mjs";
 import { isBrain as isBrainDir } from "../../lib/brain-paths.mjs";
 import { pluginVersion, olderVersion, verifyRuntime } from "../../lib/plugin-runtime.mjs";
 import { sourceVersion, sourceUrl } from "../../lib/plugin-source.mjs";
@@ -19,75 +19,24 @@ if (!["--check", "--update"].includes(mode) || args.length) {
   process.exit(1);
 }
 
-const appDataDir = resolve(process.env.ANTIGRAVITY_APP_DATA_DIR || join(homedir(), ".gemini", "antigravity-cli"));
-const cfgDir = resolve(process.env.ANTIGRAVITY_CONFIG_DIR || join(homedir(), ".gemini", "config"));
+const { plugin } = host();
+const appDataDir = resolve(plugin.home());
 const agy = (...a) => execFileSync("agy", ["plugin", ...a], {
   encoding: "utf8",
   timeout: 120000,
   maxBuffer: 4 * 1024 * 1024,
   stdio: ["ignore", "pipe", "pipe"],
 });
-const installed = () => {
-  const out = JSON.parse(agy("list", "--json"));
-  const arr = Array.isArray(out) ? out : (out?.plugins || out?.installed || []);
-  return arr.find(p => p?.name === "gtm-brain") || null;
-};
-const readJson = p => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return null; } };
-const resolveProvenance = before => {
-  const envSrc = process.env.GTM_BRAIN_SOURCE;
-  if (envSrc) {
-    return {
-      type: existsSync(join(envSrc, "plugins", "gtm-brain")) || existsSync(join(envSrc, ".antigravity-plugin", "plugin.json")) ? "local" : "git",
-      source: envSrc,
-      ref: process.env.GTM_BRAIN_SOURCE_REF || null,
-    };
-  }
-  const meta = readJson(join(appDataDir, "plugin_data", "gtm-brain", "source.json"));
-  if (meta?.source) {
-    return {
-      type: meta.type || (existsSync(join(meta.source, "plugins", "gtm-brain")) || existsSync(join(meta.source, ".antigravity-plugin", "plugin.json")) ? "local" : "git"),
-      source: meta.source,
-      ref: meta.ref || null,
-    };
-  }
-  const cfg = readJson(join(cfgDir, "config.json"));
-  const from = cfg?.plugins?.["gtm-brain"]?.installedFrom;
-  if (from) {
-    const src = typeof from === "string" ? from : (from.url || from.repo || from.path || from.source || null);
-    if (src) {
-      return {
-        type: existsSync(join(src, "plugins", "gtm-brain")) || existsSync(join(src, ".antigravity-plugin", "plugin.json")) ? "local" : "git",
-        source: src,
-        ref: typeof from === "object" ? (from.ref || null) : null,
-      };
-    }
-  }
-  if (before?.path) {
-    const repoRoot = dirname(dirname(before.path));
-    if (existsSync(join(repoRoot, "plugins", "gtm-brain", ".antigravity-plugin", "plugin.json"))) {
-      return { type: "local", source: repoRoot, ref: null };
-    }
-  }
-  if (before?.source && /github\.com|\/.+\//.test(String(before.source))) {
-    const s = String(before.source);
-    return {
-      type: existsSync(join(s, "plugins", "gtm-brain")) || existsSync(join(s, ".antigravity-plugin", "plugin.json")) ? "local" : "git",
-      source: s,
-      ref: null,
-    };
-  }
-  return null;
-};
 
 let stage = "checking the installed plugin", installationAttempted = false;
 try {
   mkdirSync(appDataDir, { recursive: true });
   process.chdir(appDataDir);
-  const before = installed();
+  const before = plugin.installedPlugin();
   if (before && before.enabled === false) {
     throw new Error("GTM Brain is disabled. Enable it with `agy plugin enable gtm-brain` before updating.");
   }
-  const prov = resolveProvenance(before);
+  const prov = plugin.marketplace(before);
   console.log(`GTM Brain installed version: ${before?.version || "missing"}`);
   console.log(`Source: ${prov ? (prov.type === "git" ? "Git repository" : "local checkout (no remote fetch)") : "not configured"}`);
   if (mode === "--check") {
@@ -105,6 +54,10 @@ try {
       const candidateRoot = existsSync(join(prov.source, ".antigravity-plugin", "plugin.json"))
         ? prov.source
         : join(prov.source, "plugins", "gtm-brain");
+      if (before?.path && existsSync(before.path) && existsSync(candidateRoot) &&
+          realpathSync(before.path) === realpathSync(candidateRoot)) {
+        throw new Error("The source points to the installed copy. Set GTM_BRAIN_SOURCE to the original checkout or Git URL.");
+      }
       candidate = pluginVersion(candidateRoot);
       if (olderVersion(candidate, before?.version)) {
         throw new Error(`The source version ${candidate} is older than installed ${before.version}. Update stopped; check the configured source.`);
@@ -117,15 +70,15 @@ try {
         throw new Error(`The source version ${remote.version} is older than installed ${before.version}. Update stopped; check the configured source.`);
       }
       if (remote.version) console.log(`Source version: ${remote.version}.`);
-      else console.log(`Source not reachable to compare (${remote.error}); attempting install from configured source.`);
+      else console.log("Source not reachable to compare; attempting install from configured source.");
       candidate = remote.version || null;
-      installTarget = sourceUrl(prov.source);
+      installTarget = prov.target || sourceUrl(prov.source);
     }
     stage = "installing the refreshed plugin";
     installationAttempted = true;
     agy("install", installTarget);
     stage = "verifying the installed plugin";
-    const after = installed();
+    const after = plugin.installedPlugin();
     if (!after || after.enabled === false) {
       throw new Error("The refreshed plugin is not installed and enabled.");
     }

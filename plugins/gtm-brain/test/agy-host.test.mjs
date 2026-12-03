@@ -347,6 +347,8 @@ test("AC3a & Break (replay, interrupted flow): update-agy.mjs, disabled refusal,
   mkdirSync(appData); mkdirSync(cfgDir); mkdirSync(bin);
   linkShellCmds(bin);
 
+  const installedPath = join(cfgDir, "plugins", "gtm-brain");
+  mkdirSync(installedPath, { recursive: true });
   const curVer = JSON.parse(readFileSync(join(P, ".codex-plugin/plugin.json"), "utf8")).version;
   writeFileSync(join(outer, "state.json"), JSON.stringify({ version: "0.38.0", enabled: true, mode: "ok" }));
   writeFileSync(join(outer, "calls.log"), "");
@@ -358,11 +360,12 @@ fs.appendFileSync(d + "/calls.log", args.join(" ") + "\\n");
 const st = JSON.parse(fs.readFileSync(d + "/state.json", "utf8"));
 if (args[0] === "--version") { console.log("1.5.22"); process.exit(0); }
 if (args[0] === "plugin" && args[1] === "list") {
-  console.log(JSON.stringify([{ name: "gtm-brain", enabled: st.enabled, version: st.version, source: ${JSON.stringify(repo)}, path: ${JSON.stringify(P)} }]));
+  console.log(JSON.stringify([{ name: "gtm-brain", enabled: st.enabled, version: st.version, source: st.source || ${JSON.stringify(repo)}, path: ${JSON.stringify(installedPath)} }]));
   process.exit(0);
 }
 if (args[0] === "plugin" && args[1] === "install") {
   if (st.mode === "fail") { console.error("fatal: https://SECRET_TOKEN@github.com failed"); process.exit(128); }
+  fs.cpSync(${JSON.stringify(P)}, ${JSON.stringify(installedPath)}, { recursive: true });
   fs.writeFileSync(d + "/state.json", JSON.stringify({ ...st, version: ${JSON.stringify(curVer)} }));
   process.exit(0);
 }
@@ -371,7 +374,7 @@ process.exit(2);
 
   // Provenance via config.json installedFrom when source.json is absent
   writeFileSync(join(cfgDir, "config.json"), JSON.stringify({ plugins: { "gtm-brain": { installedFrom: { path: repo } } } }));
-  const env = { ...process.env, ...agyEnv, PATH: `${bin}:/usr/bin:/bin`, ANTIGRAVITY_APP_DATA_DIR: appData, ANTIGRAVITY_CONFIG_DIR: cfgDir };
+  const env = { ...process.env, ...agyEnv, PATH: `${bin}:/usr/bin:/bin`, ANTIGRAVITY_APP_DATA_DIR: appData, ANTIGRAVITY_CONFIG_DIR: cfgDir, GTM_BRAIN_SOURCE: "" };
 
   // Update mode + verifyRuntime
   const upd = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-update-plugin/update-agy.mjs"), "--update"], { encoding: "utf8", env });
@@ -401,6 +404,31 @@ process.exit(2);
   const failUpd = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-update-plugin/update-agy.mjs"), "--update"], { encoding: "utf8", env });
   assert.equal(failUpd.status, 1);
   assert.doesNotMatch(failUpd.stderr + failUpd.stdout, /SECRET_TOKEN/);
+
+  // A native CLI install reports the format and the installed copy, with no origin metadata.
+  rmSync(join(cfgDir, "config.json"));
+  writeFileSync(join(outer, "state.json"), JSON.stringify({ version: "0.38.0", enabled: true, mode: "ok", source: "antigravity" }));
+  writeFileSync(join(bin, "git"), `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "init") fs.writeFileSync(args.at(-1) + "/HEAD", "");
+if (args.includes("fetch")) fs.appendFileSync(${JSON.stringify(join(outer, "calls.log"))}, args.join(" ") + "\\n");
+if (args.includes("cat-file")) console.log(JSON.stringify({version: ${JSON.stringify(curVer)}}));
+`, { mode: 0o755 });
+  const script = join(P, "scripts/gtm-brain-update-plugin/update-agy.mjs");
+  writeFileSync(join(outer, "calls.log"), "");
+  const native = spawnSync(process.execPath, [script, "--update"], { encoding: "utf8", env });
+  assert.equal(native.status, 0, native.stderr);
+  assert.match(native.stdout, /Source: Git repository/);
+  const calls = readFileSync(join(outer, "calls.log"), "utf8");
+  assert.match(calls, /fetch -q --depth 1 https:\/\/github\.com\/gtm-week\/gtm-brain main/);
+  assert.match(calls, /plugin install https:\/\/github\.com\/gtm-week\/gtm-brain\/tree\/main\/plugins\/gtm-brain/);
+
+  writeFileSync(join(outer, "calls.log"), "");
+  const same = spawnSync(process.execPath, [script, "--update"], { encoding: "utf8", env: { ...env, GTM_BRAIN_SOURCE: installedPath } });
+  assert.equal(same.status, 1);
+  assert.match(same.stderr, /The source points to the installed copy/);
+  assert.doesNotMatch(readFileSync(join(outer, "calls.log"), "utf8"), /plugin install/);
 
   // Preflight checks PATH + auth presence
   const checkPre = childEnv => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `

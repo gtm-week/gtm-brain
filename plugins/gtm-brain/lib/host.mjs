@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import { workName } from "./brain-paths.mjs";
+import { SHIPPING_SOURCE, sourceUrl } from "./plugin-source.mjs";
 
 let DatabaseSync;
 {
@@ -1338,30 +1339,42 @@ const ADAPTERS = {
     },
     plugin: {
       home: () => agyAppDataDir(),
-      installed: () => {
+      installedPlugin() {
         const out = cli("agy", ["plugin", "list", "--json"]);
         const arr = Array.isArray(out) ? out : (out?.plugins || out?.installed || []);
-        return arr.find(p => p?.name === "gtm-brain")?.version || null;
+        return arr.find(p => p?.name === "gtm-brain") || null;
       },
-      marketplace: () => {
+      installed: () => ADAPTERS.agy.plugin.installedPlugin()?.version || null,
+      marketplace(installed) {
+        const provenance = (source, ref = null, type = null) => ({
+          type: type || (existsSync(join(source, "plugins", "gtm-brain")) ||
+            existsSync(join(source, ".antigravity-plugin", "plugin.json")) ? "local" : "git"),
+          source, ref,
+        });
+        if (process.env.GTM_BRAIN_SOURCE) {
+          return provenance(process.env.GTM_BRAIN_SOURCE, process.env.GTM_BRAIN_SOURCE_REF || null);
+        }
         try {
           const meta = JSON.parse(readFileSync(join(agyAppDataDir(), "plugin_data", "gtm-brain", "source.json"), "utf8"));
-          if (meta?.source) return { type: meta.type || (existsSync(join(meta.source, "plugins", "gtm-brain")) ? "local" : "git"), source: meta.source, ref: meta.ref || null };
+          if (meta?.source) return provenance(meta.source, meta.ref || null, meta.type);
         } catch {}
         try {
           const cfg = JSON.parse(readFileSync(join(agyConfigDir(), "config.json"), "utf8"));
           const from = cfg?.plugins?.["gtm-brain"]?.installedFrom;
-          const src = from && typeof from === "object" ? (from.url || from.repo || from.path || from.source) : (typeof from === "string" ? from : null);
-          if (src) return { type: existsSync(join(src, "plugins", "gtm-brain")) ? "local" : "git", source: src, ref: from?.ref || null };
+          const source = typeof from === "string" ? from : (from?.url || from?.repo || from?.path || from?.source);
+          if (source) return provenance(source, from?.ref || null);
         } catch {}
-        try {
-          const out = cli("agy", ["plugin", "list", "--json"]);
-          const arr = Array.isArray(out) ? out : (out?.plugins || out?.installed || []);
-          const p = arr.find(x => x?.name === "gtm-brain");
-          if (p?.path && existsSync(join(dirname(dirname(p.path)), "plugins", "gtm-brain"))) return { type: "local", source: dirname(dirname(p.path)), ref: null };
-          if (p?.source && /github\.com|\/.+\//.test(String(p.source))) return { type: existsSync(join(String(p.source), "plugins", "gtm-brain")) ? "local" : "git", source: String(p.source), ref: null };
-        } catch {}
-        return null;
+        if (installed === undefined) {
+          try { installed = ADAPTERS.agy.plugin.installedPlugin(); } catch { return null; }
+        }
+        if (!installed) return null;
+        // agy reports the manifest format as source and the installed copy as path. The
+        // normal GitHub install leaves no origin URL, so use the documented shipping source.
+        const listedSource = installed.source;
+        if (typeof listedSource === "string" && /github\.com|\/.+\//.test(listedSource) &&
+          resolve(listedSource) !== resolve(installed.path || "")) return provenance(listedSource);
+        const ref = "main";
+        return { type: "git", source: SHIPPING_SOURCE, ref, target: `${sourceUrl(SHIPPING_SOURCE)}/tree/${ref}/plugins/gtm-brain` };
       },
       updateScript: "update-agy.mjs",
     },
