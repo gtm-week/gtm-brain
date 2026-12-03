@@ -68,7 +68,8 @@ export const skillCases = [
         && notes.some(n => n.content.includes('A/B/C tiers for companies'))
         && notes.some(n => n.content.includes('we only staff two service levels'));
     },
-    responseCheck: (text, { turns }) => /A\/B\/C|three tiers/i.test(turns[0].final) && /tier|A\/B/i.test(text),
+    responseCheck: (text, { turns }) => /A\/B\/C|three tiers|A, B,? and C/i.test(turns[0].final)
+      && !/segment[^\n]*reusable equivalent exists/i.test(turns[0].final) && /tier|A\/B/i.test(text),
     expect: 'Show saved A/B/C against live A/B. Update one existing document, retain the distinct customer segments meaning and partner coverage gap, and append the new quoted reason without replacing the earlier note.',
   },
   {
