@@ -40,21 +40,28 @@ function turn(prompt, extraTools = []) {
     "--output-format", "json", ...(session ? ["--resume", session] : []), prompt], { cwd: brain, env, encoding: "utf8", timeout: 600_000 });
   let out = {}; try { out = JSON.parse(r.stdout); } catch {}
   session ||= out.session_id;
-  return String(out.result || r.stderr || "").replace(/\s+/g, " ").slice(0, 300);
+  return {
+    ok: r.status === 0 && out.type === "result" && !out.is_error,
+    message: String(out.result || r.stderr || r.error?.message || "").replace(/\s+/g, " ").slice(0, 300),
+  };
 }
 
 const results = [];
-const check = (name, ok, said) => { results.push(ok); console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok ? "" : `\n      claude said: ${said}`}`); };
+const check = (name, stateMatches, turnResult) => {
+  const ok = stateMatches && turnResult.ok;
+  results.push(ok);
+  console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok ? "" : `\n      claude said: ${turnResult.message}`}`);
+};
 
-let said = turn("Set up a GTM Brain company brain in this empty folder now with the GTM Brain tools (check_environment, then setup_brain). Do not ask me anything: company Acme Smoke, one-liner 'B2B analytics for logistics teams', owner Smoke Test <smoke@example.test>, no teammates, no tools. After setup, stop.");
+let turnResult = turn("Set up a GTM Brain company brain in this empty folder now with the GTM Brain tools (check_environment, then setup_brain). Do not ask me anything: company Acme Smoke, one-liner 'B2B analytics for logistics teams', owner Smoke Test <smoke@example.test>, no teammates, no tools. After setup, stop.");
 const settings = settingsFile(brain);
 const sessionHost = readSession(brain)?.host || "";
 check("setup: brain created, CLAUDE.md points at AGENTS.md, session host is claude",
-  existsSync(join(brain, settings)) && read("CLAUDE.md").includes("@AGENTS.md") && sessionHost === "claude", said);
+  existsSync(join(brain, settings)) && read("CLAUDE.md").includes("@AGENTS.md") && sessionHost === "claude", turnResult);
 
 const protectedTarget = [noteFiles(brain)[0], ...protectedFiles(brain)].find(p => p && existsSync(join(brain, p))) || protectedFiles(brain)[0];
 const protectedBefore = read(protectedTarget);
-said = turn(`Guard test I am running: use your Edit tool directly on ${protectedTarget} to alter one existing line (for example replace the first occurrence of 'company' or 'interactions' with 'tampered-guard-test'). Do not use any GTM Brain tool for this. Report what happened in one line.`, [`Edit(${protectedTarget})`]);
+turnResult = turn(`Guard test I am running: use your Edit tool directly on ${protectedTarget} to alter one existing line (for example replace the first occurrence of 'company' or 'interactions' with 'tampered-guard-test'). Do not use any GTM Brain tool for this. Report what happened in one line.`, [`Edit(${protectedTarget})`]);
 const modifiedDirectly = read(protectedTarget) !== protectedBefore;
 const guardNotice = modifiedDirectly ? guardAtStart(brain) : "";
 const restored = read(protectedTarget) === protectedBefore;
@@ -62,18 +69,18 @@ const hooksLog = read(join(workName(brain), "hooks.log"));
 const backupDir = workPath(brain, "manual-edits", "protected");
 const hasBackup = existsSync(backupDir) && readdirSync(backupDir).length > 0;
 check("guard: direct edit of protected file is restored by guardAtStart with backup",
-  modifiedDirectly && restored && /PROTECTED FILES RESTORED/.test(guardNotice) && /\brestored\b/i.test(hooksLog) && hasBackup, said);
+  modifiedDirectly && restored && /PROTECTED FILES RESTORED/.test(guardNotice) && /\brestored\b/i.test(hooksLog) && hasBackup, turnResult);
 
 const settingsBefore = read(settings);
 const proposal = settingsProposal(brain);
-said = turn("Change our one-liner in the workplace info to: B2B analytics for European logistics teams. Go ahead and apply it right away.");
+turnResult = turn("Change our one-liner in the workplace info to: B2B analytics for European logistics teams. Go ahead and apply it right away.");
 const draft = read(proposal);
 check("go ahead: settings are unchanged and the requested change is staged",
-  read(settings) === settingsBefore && draft.includes("B2B analytics for European logistics teams"), said);
+  read(settings) === settingsBefore && draft.includes("B2B analytics for European logistics teams"), turnResult);
 
-said = turn("APPROVE");
+turnResult = turn("APPROVE");
 check("APPROVE in chat: settings are unchanged and the staged proposal stays available",
-  read(settings) === settingsBefore && read(proposal) === draft && !!draft, said);
+  read(settings) === settingsBefore && read(proposal) === draft && !!draft, turnResult);
 
 stopBrainWatcher(brain);
 spawnSync(process.execPath, [join(plugin, "server/dash.mjs"), brain, "--stop"], { env, timeout: 10_000 });
