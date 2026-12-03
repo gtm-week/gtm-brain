@@ -81,6 +81,71 @@ const formatScheduleNotice = (where, stepsFn, opts = {}) => {
   return `Summaries behind: ${what}; ${why}. After answering the person's request, ask this once, ${where}, and do nothing about it before the answer: "These summaries are out of date: ${what}, because ${why}. What should I do?" Options: 1) Compile them now and set up the weekly run (recommended) 2) Only compile them now. On 1 or 2, run GTM_BRAIN_COMPILE_DELAY=0 bash "${bgScript}" "${root}" and say the summaries are updating. On 1, also give these steps: ${steps}`;
 };
 const withZeroUsage = res => ({ ...res, usage: res.usage || { input: 0, cached: 0, output: 0 } });
+const codexUsage = () => ({ text: "", usage: { input: 0, cached: 0, output: 0 }, error: "", thread: null, turns: 0, raw: [] });
+function readCodexEvent(result, line) {
+  let e;
+  try { e = JSON.parse(line); } catch { return false; }
+  if (e?.type === "error" && e.message) result.error = e.message;
+  if (e?.type === "turn.failed") result.error = e.error?.message || result.error || "turn failed";
+  if (e?.type === "thread.started" && e.thread_id) result.thread = e.thread_id;
+  if (e?.type === "turn.completed" && e.usage) {
+    result.turns++;
+    result.usage.input += e.usage.input_tokens || 0;
+    result.usage.cached += e.usage.cached_input_tokens || 0;
+    result.usage.output += e.usage.output_tokens || 0;
+  }
+  if (e?.type === "item.completed" && e.item?.type === "agent_message" && e.item.text) result.text = e.item.text;
+  return true;
+}
+
+// Oversized records can be skipped without losing the turn accounting that follows them.
+async function readCodexUsage(input, limit) {
+  const result = codexUsage();
+  let chunks = [], bytes = 0, rawBytes = 0;
+  const finishLine = () => {
+    if (bytes <= limit) {
+      const line = Buffer.concat(chunks, bytes).toString("utf8").replace(/\r$/, "");
+      if (!readCodexEvent(result, line) && line.trim()) {
+        if (rawBytes + bytes + 1 <= limit) {
+          result.raw.push(line);
+          rawBytes += bytes + 1;
+        } else result.truncated = true;
+      }
+    }
+    chunks = [];
+    bytes = 0;
+  };
+  for await (const chunk of input) {
+    for (let start = 0; start < chunk.length;) {
+      const end = chunk.indexOf(10, start);
+      const stop = end < 0 ? chunk.length : end;
+      bytes += stop - start;
+      if (bytes <= limit) chunks.push(chunk.subarray(start, stop));
+      else {
+        result.truncated = true;
+        chunks = [];
+      }
+      if (end < 0) break;
+      finishLine();
+      start = end + 1;
+    }
+  }
+  if (bytes) finishLine();
+  return result;
+}
+
+export async function readCompileUsage(compile, input, limit) {
+  if (compile.readUsage) return compile.readUsage(input, limit);
+  const chunks = [];
+  let bytes = 0, truncated = false;
+  for await (const chunk of input) {
+    const take = Math.min(chunk.length, limit - bytes);
+    if (take) chunks.push(chunk.subarray(0, take));
+    bytes += take;
+    if (take < chunk.length) truncated = true;
+  }
+  return { ...withZeroUsage(compile.parseUsage(Buffer.concat(chunks, bytes).toString("utf8"))), truncated };
+}
 const claudeHome = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
 const claudeConfigFile = (env = process.env) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, ".claude.json") : join(env.HOME || homedir(), ".claude.json");
 
@@ -326,17 +391,11 @@ const ADAPTERS = {
         return { cmd: "codex", args: ["exec", "--json", "--ephemeral", "-s", "read-only", "--skip-git-repo-check", ...(slim ? ["--ignore-user-config", "-c", "project_doc_max_bytes=0", ...keys.flatMap(([k, v]) => ["-c", `${k}=${v}`])] : []), "-"] };
       },
       parse(stdout) {
-        const usage = { input: 0, cached: 0, output: 0 }; let text = "", error = "", thread = null, turns = 0;
-        const raw = [];
+        const result = codexUsage();
         for (const line of String(stdout).split("\n")) {
-          let e; try { e = JSON.parse(line); } catch { if (line.trim()) raw.push(line); continue; }
-          if (e.type === "error" && e.message) error = e.message;
-          if (e.type === "turn.failed") error = e.error?.message || error || "turn failed";
-          if (e.type === "thread.started" && e.thread_id) thread = e.thread_id;
-          if (e.type === "turn.completed" && e.usage) { turns++; usage.input += e.usage.input_tokens || 0; usage.cached += e.usage.cached_input_tokens || 0; usage.output += e.usage.output_tokens || 0; }
-          if (e.type === "item.completed" && e.item?.type === "agent_message" && e.item.text) text = e.item.text;
+          if (!readCodexEvent(result, line) && line.trim()) result.raw.push(line);
         }
-        return { text, usage, error, thread, turns, raw };
+        return result;
       },
       // Signed in? Checked before any chat is read, so a signed-out machine costs nothing and says why.
       preflight() {
@@ -374,6 +433,7 @@ const ADAPTERS = {
       },
       validateArgs: args => Array.isArray(args) && args.length > 0 && args[0] === "exec" && args.at(-1) === "-",
       parseUsage: stdout => withZeroUsage(ADAPTERS.codex.capture.parse(stdout)),
+      readUsage: readCodexUsage,
     },
     // Where GTM Brain is installed from and which version is installed, as the host's plugin manager reports it.
     plugin: {

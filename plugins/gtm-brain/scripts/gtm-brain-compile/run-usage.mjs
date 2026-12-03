@@ -6,25 +6,14 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { workDir } from '../../lib/brain-paths.mjs';
-import { host } from '../../lib/host.mjs';
+import { host, readCompileUsage } from '../../lib/host.mjs';
 
 const root = resolve(process.argv[2] || '.'), by = process.argv[3] || 'schedule';
-const MAX_STDIN = Number(process.env.GTM_BRAIN_USAGE_MAX_BYTES) || 16 * 1024 * 1024;
-const chunks = []; let total = 0, truncated = false;
-for await (const chunk of process.stdin) {
-  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-  if (total < MAX_STDIN) {
-    const take = Math.min(buf.length, MAX_STDIN - total);
-    chunks.push(buf.subarray(0, take));
-    total += take;
-    if (buf.length > take) truncated = true;
-  } else {
-    truncated = true;
-  }
-}
-const stdout = Buffer.concat(chunks).toString('utf8');
+const configuredLimit = Number(process.env.GTM_BRAIN_USAGE_MAX_BYTES);
+const limit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 16 * 1024 * 1024;
 const h = host();
-const parsed = h.compile.parseUsage(stdout);
+const parsed = await readCompileUsage(h.compile, process.stdin, limit);
+const { truncated } = parsed;
 const usage = parsed.usage || { input: 0, cached: 0, output: 0 };
 const thread = parsed.thread || null;
 const last = parsed.text || '';

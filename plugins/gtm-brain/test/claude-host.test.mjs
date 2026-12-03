@@ -562,6 +562,25 @@ test("PARITY-2 AC3: run-usage.mjs, recordRunThread, and host.mjs can compile res
   assert.deepEqual([xRun.by, xRun.thread, xRun.turns, xRun.input, xRun.cached, xRun.output], ["schedule", "codex-sess-1", 1, 500, 400, 20]);
   assert.match(readFileSync(join(xBrain, "work/hooks.log"), "utf8"), /codex:\/\/threads\/codex-sess-1/);
 
+  const largeRecord = size => JSON.stringify({ type: "item.completed", item: { type: "command_execution", aggregated_output: "x".repeat(size) } }) + "\n";
+  const firstLineEnd = codexFixture.indexOf("\n") + 1;
+  for (const [label, middle, truncated] of [
+    ["many-records", largeRecord(1024 * 1024).repeat(17), false],
+    ["oversized-record", largeRecord(17 * 1024 * 1024), true],
+  ]) {
+    const brain = join(outer, label);
+    mkdirSync(brain);
+    const run = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-compile/run-usage.mjs"), brain, "schedule"], {
+      input: codexFixture.slice(0, firstLineEnd) + middle + codexFixture.slice(firstLineEnd).trimEnd(),
+      encoding: "utf8", env: { ...process.env, GTM_BRAIN_HOST: "", GTM_BRAIN_NO_COMMIT: "1", GTM_BRAIN_USAGE_MAX_BYTES: "" },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /Compiled icp\./);
+    assert.equal(run.stdout.includes("truncated at buffer limit"), truncated);
+    const { thread, turns, input, cached, output } = JSON.parse(readFileSync(join(brain, "work/runs.jsonl"), "utf8"));
+    assert.deepEqual({ thread, turns, input, cached, output }, { thread: "codex-sess-1", turns: 1, input: 500, cached: 400, output: 20 });
+  }
+
   // Direct recordRunThread under Claude emits claude --resume, never codex://
   const recOut = spawnSync(process.execPath, ["--input-type=module", "-e", `
     const lib = await import(${JSON.stringify(join(P, "lib/brain.mjs"))});
