@@ -1,6 +1,6 @@
 # Writing a skill body
 
-The body is what another Codex chat or Claude Code session reads after choosing the skill. The assistant is already capable;
+The body is what another Codex chat, Claude Code session, or Antigravity session reads after choosing the skill. The assistant is already capable;
 put in only what changes its decisions.
 
 - Start from the steps that were actually run. Name the connector the way `check_tools`

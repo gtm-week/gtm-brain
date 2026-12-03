@@ -34,7 +34,8 @@ chat uses:
    - In HeyReach: the workspace, Integrations, HeyReach MCP Server, New MCP Key; copy the
      Connection URL.
    - In a terminal: `codex mcp add heyreach --url <the Connection URL>` (in Claude Code:
-     `claude mcp add --transport http heyreach <the Connection URL>`).
+     `claude mcp add --transport http heyreach <the Connection URL>`; in Antigravity:
+     `agy mcp add --type http heyreach <the Connection URL>`).
    - Then open a new chat in this folder and say "Set up HeyReach for me" again.
 
    Then stop. A new MCP Key changes the Connection URL; after one, the person adds the new URL the
@@ -52,7 +53,7 @@ campaigns in one line; on an error, status `fail` and the error with any URL or 
 HTTP status or the error class only), and stop there.
 
 Never run `codex mcp list`, `codex mcp get`, `claude mcp list` or `claude mcp get`, and never read
-the host's config files (`~/.codex/config.toml` on Codex, `~/.claude.json` on Claude Code), to check HeyReach: they print
+the host's config files (`~/.codex/config.toml` on Codex, `~/.claude.json` on Claude Code, `~/.gemini/config/mcp_config.json` on Antigravity) or run `agy mcp list` on Antigravity, to check HeyReach: they print
 the Connection URL into the chat. When HeyReach's tools are still not listed after the person
 added the URL, tell them to check the URL in their own terminal and stop.
 

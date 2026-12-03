@@ -38,7 +38,7 @@ Follow [question handling](../gtmb-start/references/questions.md) for native que
    separate from other linked projects. For a requested subproject in an external linked
    folder, propose this brain-root destination before writing; follow
    [project structure](../gtmb-project/references/structure.md).
-   Never place project files in `brain/`, `work/`, `.git/`, `.agents/`, or host folders (`.codex/` on Codex, `.claude/` on Claude Code).
+   Never place project files in `brain/`, `work/`, `.git/`, `.agents/`, or host folders (`.codex/` on Codex, `.claude/` on Claude Code, `.gemini/` on Antigravity).
 3. Inspect the absolute destination with `check_environment` or a read-only filesystem check.
    If a folder already exists, preserve it and offer to connect it through
    [Link Project](../gtmb-project/SKILL.md), or choose a different name. An existing
@@ -67,7 +67,7 @@ Follow [question handling](../gtmb-start/references/questions.md) for native que
    knowledge" for an internal project, then the opening result. Do not call it an external
    project, list context slugs, or explain the ontology during this flow.
 8. When step 5 found no context for the lasting topic behind the project (a website, a
-   product, a market), offer one once, after the report, in the host question box (`request_user_input` on Codex, `AskUserQuestion` on Claude Code) when available: "The website work has no context of its own yet. Create a Website context for its
+   product, a market), offer one once, after the report, in the host question box (`request_user_input` on Codex, `AskUserQuestion` on Claude Code, `ask_question` on Antigravity) when available: "The website work has no context of its own yet. Create a Website context for its
    messaging, pages and decisions?" with Yes, create Website and No, keep notes in
    <the closest context>. On yes call `new_context` with a slug that is not the project's
    (X1). On no, do not offer it again for this project. An event, campaign or one-off client

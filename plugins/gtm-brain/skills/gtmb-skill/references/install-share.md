@@ -21,7 +21,7 @@ error say so and stop, do not retry with another method. The installed skill is 
 ## Turning a skill off
 
 A skill that stays in the brain but should not be listed in this person's chats: on Codex, add an entry in
-`~/.codex/config.toml` (on Claude Code, deny `Skill(gtm-brain-<name>)` in `.claude/settings.local.json`):
+`~/.codex/config.toml` (on Claude Code, deny `Skill(gtm-brain-<name>)` in `.claude/settings.local.json`; on Antigravity, disable it in Antigravity settings or `skills.json`):
 
     [[skills.config]]
     path = "<brain>/.agents/skills/gtm-brain-<name>"
