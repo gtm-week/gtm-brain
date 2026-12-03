@@ -100,6 +100,19 @@ test("a separate run's session hook keeps the person's chat and records its own 
   assert.equal(lib.readCompileState(root).thread, "01a0-bg-run");
 });
 
+test("the dashboard chat response identifies the host that owns the thread", async () => {
+  const url = dash("--start");
+  const thread = "12345678-1234-1234-1234-123456789abc";
+  const now = new Date();
+  const day = join(env.CODEX_HOME, "sessions", String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
+  mkdirSync(day, { recursive: true });
+  const session = join(day, `rollout-test-${thread}.jsonl`);
+  writeFileSync(session, JSON.stringify({ payload: { cwd: root } }) + "\n");
+  try {
+    assert.deepEqual(await (await fetch(url + "chat")).json(), { host: "codex", thread });
+  } finally { unlinkSync(session); }
+});
+
 test("the server serves the viewer, rejects all writes, and never launches Codex", async () => {
   const url=dash("--start");assert.equal(dash("--start"),url);assert.equal(dash("--url"),url);
   assert.equal((await fetch(url)).status,200);

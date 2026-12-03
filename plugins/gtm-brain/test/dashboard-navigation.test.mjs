@@ -288,6 +288,39 @@ test('dashboard chat links follow the selected agent and preserve the project fo
 });
 
 
+test('Open with Codex opens the selected project when the chat belongs to Claude',async()=>{
+ const D=fixture(),claudeId='abcdefab-cdef-abcd-efab-cdefabcdefab',codexId='12345678-1234-1234-1234-123456789abc';
+ D.host='claude';D.chat={id:claudeId,host:'claude'};
+ D.projects=[{slug:'research',title:'Research',path:'/tmp/Research & team',contexts:['market'],loaded:['market'],pointer:true}];
+ let chat={host:'claude',thread:claudeId};
+ const p=page(D,{
+  route:'#view=home&project=research',live:true,saved:new Map([['gtm-brain-agent','codex']]),
+  fetcher:async path=>({ok:true,json:async()=>path==='/chat'?chat:D}),
+ });
+ const a=p.node('#chat-test-link');
+ const fresh=p.run('chatDraft().href');
+ a.setAttribute('href',fresh);
+ const destination=async()=>{
+  await click(p,'a[href^="codex://threads/"]',a);
+  return new URL(a.getAttribute('href'));
+ };
+ const assertNewChat=async()=>{
+  const url=await destination();
+  assert.equal(url.pathname,'/new');
+  assert.equal(url.searchParams.get('path'),'/tmp/Research & team');
+  assert.equal(url.searchParams.get('prompt'),new URL(fresh).searchParams.get('prompt'));
+ };
+ await assertNewChat();
+ await p.run('refreshChat()');
+ await assertNewChat();
+ chat={host:'codex',thread:codexId};
+ await p.run('refreshChat()');
+ assert.equal((await destination()).pathname,'/'+codexId);
+ chat={host:'claude',thread:claudeId};
+ await p.run('refreshChat()');
+ await assertNewChat();
+});
+
 test('Back appears only inside a detail and returns to its parent directory',()=>{
  const p=page(fixture(),{route:'#view=home'});
  for(const view of ['home','explore','memories','people','contexts','skills','admin']){
@@ -420,12 +453,19 @@ test('AC2: host=claude defaults #agent-picker, emits claude-cli:// links with no
  const baseEnv={...process.env,PLUGIN_ROOT:P,GTM_BRAIN_NO_COMMIT:'1',GTM_BRAIN_NO_OPEN:'1',GTM_BRAIN_NO_COMPILE:'1',CODEX_HOME:codexHome};
  execFileSync('git',['init','-q',root]);execFileSync('git',['-C',root,'config','commit.gpgsign','false']);
  execFileSync('bash',[`${P}/scripts/gtm-brain-setup/setup.sh`,'--company','Host Co','--one-liner','Testing','--owner','Ann Lee <ann@example.test>'],{cwd:root,env:baseEnv,stdio:'ignore'});
+ const claudeId='abcdefab-cdef-abcd-efab-cdefabcdefab';
+ execFileSync(process.execPath,[`${P}/session/session.mjs`,root],{
+  env:{...baseEnv,GTM_BRAIN_HOST:'claude'},input:JSON.stringify({session_id:claudeId,cwd:root}),stdio:['pipe','ignore','pipe'],
+ });
  execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...baseEnv,GTM_BRAIN_HOST:'claude'},stdio:'ignore'});
  const claudeData=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
  assert.equal(claudeData.host,'claude');
  execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...baseEnv,GTM_BRAIN_HOST:''},stdio:'ignore'});
  const codexData=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
  assert.equal(codexData.host,'codex');
+ assert.equal(codexData.chat.host,'claude');
+ assert.equal(codexData.chat.id,claudeId);
+ assert.equal(page(codexData).run('chatNow'),null);
 
  // Empty sessionStorage: D.host === "claude" -> claude, default -> codex
  const pc=page(claudeData);
