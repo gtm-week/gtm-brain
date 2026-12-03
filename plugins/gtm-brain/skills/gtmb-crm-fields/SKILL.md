@@ -1,0 +1,39 @@
+---
+name: gtmb-crm-fields
+description: |
+  Set up relationship and deal fields in Attio or HubSpot and keep the team's CRM operating rules. Triggers: "/gtmb-crm-fields", "set up our CRM fields", "prepare our CRM for relationship follow-up".
+metadata:
+  author: Mateusz Sekta, Vanderbuild
+allowed-tools: [Bash, Read]
+---
+
+# CRM fields setup
+
+By Mateusz Sekta, Vanderbuild. Use [the lesson](references/method.md) as the baseline for Clean CRM, Warm Network and Deal Momentum. Work directly from this request or after HubSpot Foundation Stage 5.
+
+## 1. Inspect the starting point
+
+Use the resolved brain and project. Follow [context routing](../gtmb-use-brain/references/context-routing.md). With query and document list/show, look for prior decisions, CRM operating rules, ICP, segments and ownership. An empty brain is a supported start. Proceed to the CRM audit even when every business input is missing.
+
+Read only the selected provider guide: [Attio](references/attio.md) or [HubSpot](references/hubspot.md). Verify the intended account before inspecting its schema. Compare all 17 lesson rows by meaning, object, internal key, type, cardinality, allowed options and write capability. Inspect actual stages, lists/views and field visibility where supported. Show a short before picture with reusable, missing, ambiguous and unverified items. Preserve existing records and field values.
+
+## 2. Resolve and apply
+
+Explain the next meaningful decision in business terms. Follow [question handling](../gtmb-start/references/questions.md), one question at a time. When the brain says A/B/C and the CRM says A/B, show both and ask which applies. Reuse earlier answers. If ICP is unknown, offer a provisional tier rule, examples to derive one, or deferral. Defer only the dependent field and continue. Distinguish the team's classification of an organization from the markets that organization serves.
+
+Show the exact account and proposed batch. Obtain the person's yes before CRM writes. Reuse compatible fields, including mappings with different internal keys. After each batch read back definitions and options. After partial failure read the actual state before retrying only missing changes. If blocked by permissions or plan limits, keep verified work and continue independent steps.
+
+## 3. Capture the business logic
+
+Use the four decisions in [the method](references/method.md). As each consequential choice is made, use remember in the fitting context. Include the question, evidence or alternatives, the person's exact words, their stated reason and the practical consequence. Leave a reason unstated if none was given. Mark provisional choices. Cite the conversation and genuine CRM references. On revision append a new decision referencing the earlier one. Keep private examples in the person's brain.
+
+## 4. Keep one current architecture and run a manual trial
+
+Through [documents](../gtmb-use-brain/references/documents.md), maintain one CRM operating rules document for the workspace. Reuse the existing document by reference even when its title includes the provider. Preserve unrelated material. Confirm the draft using the document workflow, create or update and read it back; save partial progress when fields are deferred. Include:
+
+- Field map: account, object, actual key, type/options, purpose, consuming workflow, reused/created/deferred status.
+- Approved and provisional rules for classification, ownership, follow-up precedence and actual pipeline stage limits. Include the reasoning behind material choices and pointers to their decision memories.
+- Evidence: source list or view, filter meaning, record checks, coverage gaps and pending decisions. Separate verified configuration from historical population.
+- Readiness for each of the three workflows. Name the missing prerequisite when a workflow is only partly ready.
+
+With the person's chosen sample, trace one classification, one follow-up date and one open deal through the rules. Use read-only examples unless a specific sample write was approved. Check the actual working deal view when possible. Finish with the before/after result, link the document and identify the first manual trial or open decision. On rerun compare the saved map to the live schema, preserve verified choices and resume deferred work. Scheduling, outreach and bulk backfill are separate requests.

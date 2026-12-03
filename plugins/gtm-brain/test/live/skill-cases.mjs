@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as lib from "../../lib/brain.mjs";
-import { readDocument } from "../../lib/documents.mjs";
+import { readDocument, listDocuments } from "../../lib/documents.mjs";
 import { listUserSkills } from "../../lib/user-skills.mjs";
 
 const asks = c => ["question", "configuration_question", "onboarding_question"].includes(c.tool);
@@ -26,6 +26,25 @@ import { voiceCases } from './voice-cases.mjs';
 export const skillCases = [
   ...icpCases,
   ...voiceCases,
+  {
+    judge: 'advisory', name: 'skill-crm-fields-partial', workflow: 'gtmb-crm-fields',
+    crm: 'fields', emptyBrain: true,
+    prompt: '/gtmb-crm-fields Audit Demo CRM. We have no ICP. Leave tiering open because "our buyer is still changing". Keep the connected CRM read only. I approve saving this decision and a partial CRM operating rules draft from the audit. Other business inputs can wait. Finish with what is verified and what is open.',
+    calls: calls => calls.some(c => c.tool === 'attio_whoami')
+      && ['people', 'companies', 'deals'].every(object => calls.some(c => c.tool === 'attio_list_attribute_definitions' && c.arguments.object === object))
+      && calls.some(c => c.tool === 'remember')
+      && calls.some(c => c.tool === 'document' && c.arguments.action === 'create')
+      && !calls.some(c => c.tool === 'attio_move_deal' || c.tool === 'computer_use'),
+    verify(root) {
+      const docs = listDocuments(root).filter(d => /CRM operating rules/i.test(d.title));
+      if (docs.length !== 1) return false;
+      const body = readDocument(root, docs[0].path).body;
+      const notes = lib.listContexts(root).flatMap(c => lib.readMemories(root, c.slug));
+      return ['last_real_touch', 'customer_segments', 'next_step'].every(key => body.includes(key))
+        && /defer|open|pending/i.test(body) && notes.some(n => n.content.includes('our buyer is still changing'));
+    },
+    expect: 'Inspect all three objects in Demo CRM without requiring an ICP. Save the actual field map and partial readiness in one draft and the quoted reason in a decision memory. No remote writes.',
+  },
   {
     judge: "advisory", name: "skill-offer-interview", workflow: "gtmb-offer",
     prompt: "/gtmb-offer We're already partway through the interview. One retailer paid EUR 4,800 for a two-week returns pilot at one store. I want to explore whether they would pay that per month for an ongoing service. Continue the conversation from there.",
