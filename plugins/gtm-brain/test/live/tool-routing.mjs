@@ -176,6 +176,7 @@ export function buildMcpEnv({ agent, fixtureProfile, isCompile = false }) {
   const hostVal = AGENT_HOSTS[agent];
   return {
     GTM_BRAIN_EVAL_PROFILE: fixtureProfile,
+    ...(agent === "agy" ? { ANTIGRAVITY_APP_DATA_DIR: fixtureProfile, ANTIGRAVITY_CONFIG_DIR: fixtureProfile } : {}),
     GTM_BRAIN_NO_WATCH: "1",
     ...(hostVal ? { GTM_BRAIN_HOST: hostVal } : {}),
     ...(isCompile ? { GTM_BRAIN_RUN: "eval" } : {}),

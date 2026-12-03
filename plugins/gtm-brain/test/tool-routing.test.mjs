@@ -233,7 +233,9 @@ test("AGY-2 AC4: agy --dry-run, call_mcp_tool/<plugin>_<server> normalization, p
   mkdirSync(brainDir); mkdirSync(projectDir);
   const staged = stageAgyEvalPlugin(P, outer, { proxyArgs: ["proxy.mjs"], mcpEnv: buildMcpEnv({ agent: "agy", fixtureProfile: outer }) });
   assert.ok(existsSync(join(staged, ".antigravity-plugin", "plugin.json")));
-  assert.ok(existsSync(join(staged, "mcp_config.json")));
+  const { gtm_brain_eval: server } = JSON.parse(readFileSync(join(staged, "mcp_config.json"), "utf8")).mcpServers;
+  assert.equal(server.env.ANTIGRAVITY_APP_DATA_DIR, outer);
+  assert.equal(server.env.ANTIGRAVITY_CONFIG_DIR, outer);
   assert.ok(existsSync(join(staged, "skills", "gtmb-todo", "SKILL.md")));
   assert.equal(existsSync(join(staged, "skills", "gtm-brain-add-file")), false);
   assert.equal(existsSync(join(brainDir, ".agents")), false);

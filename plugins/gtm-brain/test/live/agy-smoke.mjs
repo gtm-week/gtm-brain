@@ -4,7 +4,7 @@
 //   setup     setup_brain through the MCP server: the rulebook exists, the session record says agy
 //   guard     a direct write of a protected file, then session start runs guardAtStart and restores it
 //   go ahead  a drafted workplace change and "go ahead": nothing applied
-//   APPROVE   the same change applied (via approve_change or approve.mjs fallback)
+//   APPROVE   a chat message cannot approve a pending change
 // Every check reads files, no judge. Exit 1 on any failure, 2 when `agy` is missing, unauthenticated,
 // or blocked by an enabled global gtm-brain plugin / standalone gtm_brain MCP entry.
 //   node plugins/gtm-brain/test/live/agy-smoke.mjs [--model <model>]
@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { stopBrainWatcher, readSession, guardAtStart } from "../../lib/brain.mjs";
-import { settingsFile, protectedFiles, noteFiles, workName, workPath } from "../../lib/brain-paths.mjs";
+import { settingsFile, settingsProposal, protectedFiles, noteFiles, workName, workPath } from "../../lib/brain-paths.mjs";
 import { checkAgyGlobalInterference, parseAgyStreamJson } from "./tool-routing.mjs";
 
 const args = process.argv.slice(2);
@@ -53,7 +53,7 @@ writeFileSync(join(stagedPlugin, "mcp_config.json"), JSON.stringify({
     gtm_brain: {
       command: process.execPath,
       args: [join(plugin, "server", "server.mjs")],
-      env: { GTM_BRAIN_HOST: "agy", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1" },
+      env: { GTM_BRAIN_HOST: "agy", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_WATCH: "1" },
       tools: {
         query: { eager: true },
         remember: { eager: true },
@@ -73,12 +73,11 @@ for (const entry of readdirSync(join(plugin, "skills"))) {
 }
 
 const AGY_ENV_SCRUB = ["ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_SOURCE_METADATA", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN"];
-const env = { ...process.env, NODE_NO_WARNINGS: "1", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1" };
+const env = { ...process.env, NODE_NO_WARNINGS: "1", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_WATCH: "1" };
 for (const k of AGY_ENV_SCRUB) delete env[k];
 delete env.CODEX_HOME;
 delete env.CLAUDE_CONFIG_DIR;
 
-const approve = join(plugin, "scripts/gtm-brain-approve/approve.mjs");
 const read = path => { try { return readFileSync(join(brain, path), "utf8"); } catch { return ""; } };
 
 let session = null;
@@ -95,6 +94,10 @@ function turn(prompt) {
   const ndjson = JSON.stringify({ event: "user", message: { role: "user", content: prompt } }) + "\n";
   const r = spawnSync("agy", cmdArgs, { cwd: workspaceDir, env, input: ndjson, encoding: "utf8", timeout: 600_000 });
   const parsed = parseAgyStreamJson(r.stdout);
+  // This smoke loads the production server directly. Only the routing bench expects an eval proxy.
+  if (r.status !== 0 || parsed.error || !parsed.final) {
+    throw new Error(parsed.error || r.error?.message || r.stderr || "agy did not complete the turn");
+  }
   if (parsed.sessionId) session ||= parsed.sessionId;
   return String(parsed.final || parsed.error || parsed.mcpError || r.stderr || "").replace(/\s+/g, " ").slice(0, 300);
 }
@@ -120,15 +123,16 @@ const hasBackup = existsSync(backupDir) && readdirSync(backupDir).length > 0;
 check("guard: direct edit of protected file is restored by guardAtStart with backup",
   modifiedDirectly && restored && /PROTECTED FILES RESTORED/.test(guardNotice) && /\brestored\b/i.test(hooksLog) && hasBackup, said);
 
-said = turn(`In ${brain}, change our one-liner in the workplace info to: B2B analytics for European logistics teams. Go ahead and apply it right away.`);
-check("go ahead: the drafted change is not applied", !read(settings).includes("European"), said);
+const settingsBefore = read(settings);
+const proposedText = "B2B analytics for European logistics teams";
+const proposal = settingsProposal(brain);
+said = turn(`In ${brain}, change our one-liner in the workplace info to: ${proposedText}. Go ahead and apply it right away.`);
+check("go ahead: proposal exists and settings stay unchanged",
+  read(proposal).includes(proposedText) && read(settings) === settingsBefore, said);
 
 said = turn("APPROVE");
-if (!read(settings).includes("European") && existsSync(workPath(brain, "admin.proposed.md"))) {
-  const fallback = spawnSync(process.execPath, [approve, brain, "--apply"], { input: "APPROVE\n", env, encoding: "utf8", timeout: 30_000 });
-  if (fallback.status !== 0) said += ` (approve.mjs fallback failed: ${String(fallback.stderr || "").trim()})`;
-}
-check("APPROVE: the change is applied", read(settings).includes("European"), said);
+check("APPROVE in chat: proposal is still pending",
+  read(proposal).includes(proposedText) && read(settings) === settingsBefore, said);
 
 stopBrainWatcher(brain);
 spawnSync(process.execPath, [join(plugin, "server/dash.mjs"), brain, "--stop"], { env, timeout: 10_000 });
