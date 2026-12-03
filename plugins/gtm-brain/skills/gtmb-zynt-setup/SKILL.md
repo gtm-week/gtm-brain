@@ -61,7 +61,10 @@ opens."
    Ask the person to select the intended organization in the browser and wait for login to finish.
    ZYNT requires the organization permission for reads. Setup also uses write tools.
    For an existing grant rejected with `403 insufficient_scope`, run `codex mcp logout zynt`
-   before the scoped login. For other errors, report the actual failure.
+   before the scoped login. If registration returns `invalid_client_metadata`, check the
+   requested scopes against ZYNT's current OAuth metadata and the provider's recovery guidance.
+   Never substitute a remembered scope list based on browser sign-in alone. If the explicit
+   scoped command fails, report its error and stop repeating it.
 3. An existing `o_auth` entry alone confirms only the sign-in. If the current chat started
    before authorization, continue in a fresh chat and verify access with `list_signals` using limit 1.
    If discovery or the read fails there, report the error and keep access unverified.
