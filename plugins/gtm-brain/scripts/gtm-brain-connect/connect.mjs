@@ -163,6 +163,9 @@ for (const p of plugins.values()) {
 let signedOut;
 const notSignedIn = s => (signedOut ??= new Set((() => { if (!listed) return []; try { const l = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { encoding: "utf8", timeout: Number(process.env.GTM_BRAIN_CODEX_TIMEOUT) || 60000, maxBuffer: 64 * 1024 * 1024 })); return Array.isArray(l) ? l : []; } catch { return []; } })()
   .filter(x => x && x.auth_status === "not_logged_in").map(x => x.name))).has(s);
+const loginCommand = server => server === "zynt"
+  ? "codex mcp login zynt --scopes signals:read,user:org:read,signals:write"
+  : `codex mcp login ${server}`;
 const serverStatus = s => notSignedIn(s) ? "installed, not signed in" : "installed";
 const mcpFor = tool => { const nk = norm(key(tool)); return mcpServers.find(s => norm(s).length >= 3 && nk.startsWith(norm(s))) || null; };
 const rows = [];
@@ -269,7 +272,7 @@ for (const r of rows) {
   if (r.status === "available, not installed" && r.p) console.log(`    install: codex plugin add ${r.p.id}@${r.p.marketplace}   (then sign in when Codex asks)`);
   if (r.also.length) console.log(`    also matches: ${r.also.map(p => `"${p.display}" (${p.id})`).join(", ")}; say which if the first is not it`);
   if (r.status === "no official plugin") console.log(`    fallback: export or paste; the context rule should say so`);
-  if (r.status === "installed, not signed in") console.log(`    sign in: codex mcp login ${mcpFor(r.tool)}, then open a new chat (Codex shows its tools only after that)`);
+  if (r.status === "installed, not signed in") console.log(`    sign in: ${loginCommand(mcpFor(r.tool))}, then open a new chat (Codex shows its tools only after that)`);
 }
 // installed official plugins that admin.md does not mention: offer to add them. Codex's own defaults
 // (installed by default) and developer plugins are left out; they are not a GTM person's tools.
@@ -277,7 +280,7 @@ const known = new Set(rows.map(r => r.p && r.p.id).filter(Boolean));
 const extra = candidates().filter(p => p.state === "enabled" && !known.has(p.id) && !used.some(u => norm(u.tool) === norm(p.display || p.id)) && !DEV.has(p.id) && p.policy !== "INSTALLED_BY_DEFAULT" && !mcpServers.some(m => norm(p.display).startsWith(norm(m)))).map(p => p.display || p.id);
 if (used.length) console.log(`\nused in this brain, on the dashboard, not in admin.md tools: ${used.map(u => `${u.tool} (${u.why})`).join(", ")}. Offer once to add them to the company profile (gtmb-configure workplace-change procedure).`);
 if (extra.length) console.log(`\ninstalled in Codex but not in admin.md tools: ${extra.join(", ")}. Offer to add them (gtmb-configure workplace-change procedure).`);
-for (const s of manual.filter(notSignedIn)) console.log(`\nnot signed in: ${state[key(s)].tool}. sign in: codex mcp login ${s}, then open a new chat (Codex shows its tools only after that)`);
+for (const s of manual.filter(notSignedIn)) console.log(`\nnot signed in: ${state[key(s)].tool}. sign in: ${loginCommand(s)}, then open a new chat (Codex shows its tools only after that)`);
 const connected = manual.filter(s => !notSignedIn(s));
 if (connected.length) console.log(`\nconnected as MCP servers, not in admin.md tools: ${connected.map(s => state[key(s)].tool).join(", ")}. They are on the dashboard already; offer once to add them to the company profile (gtmb-configure workplace-change procedure).`);
 for (const s of suggested) {

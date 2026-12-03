@@ -38,12 +38,13 @@ test('the key path is gone: a pasted key is never used or kept', () => {
 // ZYNT's tools from any connection (2026-11-19): in Codex the agent connects ZYNT itself, no plugin, and checks the sign-in.
 test('ZYNT is set up through its tools from any connection; in Codex the agent connects it and checks the sign-in', () => {
   for (const tool of ['add_setup_context', 'get_setup', 'answer_setup']) assert.ok(skill.includes('`' + tool + '`'), tool);
-  for (const step of ['codex mcp list --json', 'codex mcp add zynt --url https://app.getzynt.com/mcp', 'codex mcp login zynt',
+  for (const step of ['codex mcp list --json', 'codex mcp add zynt --url https://app.getzynt.com/mcp', 'codex mcp logout zynt', 'codex mcp login zynt --scopes signals:read,user:org:read,signals:write',
     'claude mcp add --transport http zynt https://app.getzynt.com/mcp', 'https://app.getzynt.com/mcp']) assert.ok(skill.includes('`' + step + '`'), step);
   assert.match(skill, /The tool names decide, not where they came\s+from\./);
   assert.match(skill, /No plugin is needed\./);
   assert.doesNotMatch(skill, /codex plugin add/, 'the plugin is never required');
-  assert.match(skill, /Only `zynt` with `auth_status` `o_auth` is signed in\./);
+  assert.match(skill, /verify access with `list_signals` using limit 1/);
+  assert.match(skill, /403 insufficient_scope/);
   assert.match(skill, /Never say\s+"signed in" before `codex mcp list --json` shows it\./);
   assert.match(skill, /codex:\/\/threads\/new\?path=/);
   assert.match(skill, /tools: \["ZYNT"\]/);

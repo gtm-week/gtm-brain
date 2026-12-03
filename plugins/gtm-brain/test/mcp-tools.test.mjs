@@ -176,6 +176,6 @@ test("a remote MCP server Codex is not signed in to is not connected yet, with t
   const out = f.check(), s = f.state();
   assert.equal(s.zynt.status, "installed, not signed in");
   assert.equal(s.pocket.status, "installed", "signed in stays connected");
-  assert.match(out, /sign in: codex mcp login zynt, then open a new chat/);
+  assert.match(out, /sign in: codex mcp login zynt --scopes signals:read,user:org:read,signals:write, then open a new chat/);
   assert.match(out, /zynt ✕/);
 });
