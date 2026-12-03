@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, unlinkSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createInterface } from "node:readline";
 const P = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const lib = await import(`${P}/lib/brain.mjs`);
@@ -804,4 +804,29 @@ test("every tool a shipped text names is listed to an ordinary chat, in under 60
   assert.ok(tools.find(t => t.name === "check_tools").description.length <= 300, "a tool outside the turn's core is listed in two sentences");
   const short = await ask("tools/call", { name: "check_tools", arguments: { brain: root } });
   assert.ok(short.result && !/unknown tool/.test(JSON.stringify(short)), "it still answers tools/call");
+});
+
+
+test("compile sessions can call only the tools in their catalog", () => {
+  const brain = mkdtempSync(join(tmpdir(), "gtm-compile-tools-"));
+  mkdirSync(join(brain, "brain"));
+  writeFileSync(join(brain, "brain", "admin.md"), lib.renderFrontmatter({ company: "Compile Fixture", team: [] }));
+  const request = (id, method, params = {}) => ({ jsonrpc: "2.0", id, method, params });
+  const result = spawnSync(process.execPath, [`${P}/server/server.mjs`], {
+    input: [
+      request(1, "tools/list"),
+      request(2, "tools/call", { name: "check_environment", arguments: { brain } }),
+      request(3, "tools/call", { name: "query", arguments: { brain, object: "contexts" } }),
+    ].map(message => JSON.stringify(message)).join("\n") + "\n",
+    encoding: "utf8",
+    env: { ...process.env, GTM_BRAIN_TOOLSET: "compile", GTM_BRAIN_RUN: "schedule", GTM_BRAIN_NO_SESSION_START: "1" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const responses = new Map(result.stdout.trim().split("\n").map(line => {
+    const response = JSON.parse(line);
+    return [response.id, response];
+  }));
+  assert.ok(!responses.get(1).result.tools.some(tool => tool.name === "check_environment"));
+  assert.equal(responses.get(2).error?.code, -32602);
+  assert.ok(responses.get(3).result && !responses.get(3).result.isError, JSON.stringify(responses.get(3)));
 });

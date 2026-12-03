@@ -1296,7 +1296,7 @@ const ADAPTERS = {
       formatInput: prompt => JSON.stringify({ event: "user", message: { role: "user", content: String(prompt ?? "") } }) + "\n",
       env: (env = process.env, opts = {}) => scrubAgyEnv(env, {
         GTM_BRAIN_HOST: "agy",
-        ...(!opts?.connectors ? { GTM_BRAIN_TOOLSET: env.GTM_BRAIN_TOOLSET || "compile" } : {}),
+        ...(!opts?.connectors ? { GTM_BRAIN_TOOLSET: "compile" } : {}),
       }),
       command(_pluginRoot = PLUGIN_ROOT, _by = "schedule", _keys, opts = {}) {
         const args = [

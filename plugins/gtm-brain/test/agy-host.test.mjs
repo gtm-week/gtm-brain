@@ -499,6 +499,7 @@ console.log(JSON.stringify({ event: "result", status: "SUCCESS", conversation_id
   assert.equal(compSeen.env.host, "agy");
   assert.equal(compSeen.env.run, "background");
   assert.equal(compSeen.env.toolset, "compile");
+  assert.equal(host(agyEnv).compile.env({ GTM_BRAIN_TOOLSET: "full" }).GTM_BRAIN_TOOLSET, "compile");
   for (const k of ["cid", "tid", "agent", "meta", "csrf"]) assert.equal(compSeen.env[k], null, `${k} must be scrubbed`);
   const ndjson = JSON.parse(compSeen.stdin.trim());
   assert.equal(ndjson.event, "user");
