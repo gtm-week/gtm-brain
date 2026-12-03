@@ -11,6 +11,8 @@ allowed-tools: [Bash, Read]
 
 By Mateusz Sekta, Vanderbuild. Use [the lesson](references/method.md) as the baseline for Clean CRM, Warm Network and Deal Momentum. Work directly from this request or after HubSpot Foundation Stage 5.
 
+If the person asks for the discrepancy first or says "no edits yet", return the audit and stop before any CRM, memory or document write. Resume capture when they give their decision.
+
 ## 1. Inspect the starting point
 
 Use the resolved brain and project. Follow [context routing](../gtmb-use-brain/references/context-routing.md). With query and document list/show, look for prior decisions, CRM operating rules, ICP, segments and ownership. An empty brain is a supported start. Proceed to the CRM audit even when every business input is missing.
@@ -29,7 +31,7 @@ Use the four decisions in [the method](references/method.md). As each consequent
 
 ## 4. Keep one current architecture and run a manual trial
 
-Through [documents](../gtmb-use-brain/references/documents.md), maintain one CRM operating rules document for the workspace. Reuse the existing document by reference even when its title includes the provider. Before updating, show the full existing document. Edit only affected rows and rules. Carry forward every untouched section and unresolved evidence gap, including roster coverage. Compare the read-back with the original and restore any dropped information before reporting success. Confirm the draft using the document workflow, create or update and read it back; save partial progress when fields are deferred. Include:
+Through [documents](../gtmb-use-brain/references/documents.md), maintain one CRM operating rules document for the workspace. Reuse the existing document by reference even when its title includes the provider. Before updating, show the full existing document. For a narrow revision, start from that exact body and replace only the changed passages. Leave other wording intact; do not rebuild the report from the interview. Carry forward every untouched section and unresolved evidence gap, including roster coverage. Compare the read-back with the original and restore any dropped information before reporting success. Confirm the draft using the document workflow, create or update and read it back; save partial progress when fields are deferred. Include:
 
 - Field map: account, object, all 17 lesson rows grouped by object, actual key or missing, type/options, purpose, consuming workflow, reused/created/deferred status. Keep every row visible even in a partial draft.
 - Approved and provisional rules for classification, ownership, follow-up precedence and actual pipeline stage limits. Include the reasoning behind material choices and pointers to their decision memories.
