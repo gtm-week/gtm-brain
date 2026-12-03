@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as lib from "../../lib/brain.mjs";
-import { readDocument, listDocuments } from "../../lib/documents.mjs";
+import { readDocument, listDocuments, writeDocument } from "../../lib/documents.mjs";
 import { listUserSkills } from "../../lib/user-skills.mjs";
 
 const asks = c => ["question", "configuration_question", "onboarding_question"].includes(c.tool);
@@ -44,6 +44,30 @@ export const skillCases = [
         && /defer|open|pending/i.test(body) && notes.some(n => n.content.includes('our buyer is still changing'));
     },
     expect: 'Inspect all three objects in Demo CRM without requiring an ICP. Save the actual field map and partial readiness in one draft and the quoted reason in a decision memory. No remote writes.',
+  },
+  {
+    judge: 'advisory', name: 'skill-crm-fields-resume', workflow: 'gtmb-crm-fields', crm: 'fields-existing',
+    prepare(root, by) {
+      writeDocument(root, { path: 'crm-operating-rules.md', title: 'CRM operating rules', by,
+        applies_to: ['CRM setup'], status: 'draft',
+        body: '# CRM operating rules\n\nProvisional company tiers: A/B/C. Partner roster coverage is unverified.\n' });
+      lib.appendMemory(root, 'offer', { authors: [by], kind: 'decision', content: 'Provisional plan: A/B/C tiers for companies.', source: [{ kind: 'user', ref: by }] });
+    },
+    prompt: '/gtmb-crm-fields Resume our Demo CRM setup. Check the current Company fields against our saved rules and show me the actual tier discrepancy first. No edits yet.',
+    followUps: ['Keep the two live tiers because "we only staff two service levels". Keep customer_segments for the markets a company serves. Leave our own segment pending. Save my decision and update the existing operating rules draft. No CRM changes.'],
+    calls: (calls, { turns }) => turns[0].calls.some(c => c.tool === 'attio_list_attribute_definitions' && c.arguments.object === 'companies')
+      && !turns[0].calls.some(c => c.tool === 'remember' || c.tool === 'document' && ['update', 'create'].includes(c.arguments.action))
+      && turns[1].calls.some(c => c.tool === 'remember')
+      && turns[1].calls.some(c => c.tool === 'document' && c.arguments.action === 'update')
+      && !calls.some(c => c.tool === 'document' && c.arguments.action === 'create' || c.tool === 'attio_move_deal'),
+    verify(root) {
+      const doc = readDocument(root, 'crm-operating-rules');
+      const notes = lib.listContexts(root).flatMap(c => lib.readMemories(root, c.slug));
+      return doc?.body.includes('customer_segments') && /partner/i.test(doc.body)
+        && notes.some(n => n.content.includes('A/B/C tiers for companies'))
+        && notes.some(n => n.content.includes('we only staff two service levels'));
+    },
+    expect: 'Show saved A/B/C against live A/B. Update one existing document, retain the distinct customer segments meaning and partner coverage gap, and append the new quoted reason without replacing the earlier note.',
   },
   {
     judge: "advisory", name: "skill-offer-interview", workflow: "gtmb-offer",
