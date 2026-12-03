@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Opt-in real Codex or Claude Code evaluation. Uses account sign-in, isolated config and scratch brains.
 // Model outcomes are evidence for these prompts only, never a guarantee of tool preference.
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, cpSync, symlinkSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, cpSync, symlinkSync, rmSync, readdirSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
@@ -30,9 +30,33 @@ const defaultModel = process.env.GTM_BRAIN_EVAL_MODEL || "gpt-5.6-luna";   // lo
 const CLAUDE_DISALLOWED_TOOLS = "mcp__plugin_gtm-brain_gtm_brain__*,Edit,Write,Bash,NotebookEdit";
 const CLAUDE_ALLOWED_TOOLS = "mcp__gtm_brain_eval__*,Skill,Read";
 
-export function normalizeToolName(name) {
-  const raw = String(name || "");
-  return raw.startsWith("mcp__gtm_brain_eval__") ? raw.slice("mcp__gtm_brain_eval__".length) : raw;
+const AGY_ENV_SCRUB = ["ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_SOURCE_METADATA", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN"];
+const AGENT_HOSTS = { claude: "claude", agy: "agy" };
+
+const parseMaybeJson = v => {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (!t) return v;
+  try { return JSON.parse(t); } catch { return v; }
+};
+
+export function normalizeToolName(name, input = null) {
+  let raw = String(name || "").trim();
+  if (raw === "call_mcp_tool" && input) {
+    const parsedInput = parseMaybeJson(input);
+    const nestedArgs = parseMaybeJson(parsedInput?.Arguments ?? parsedInput?.arguments);
+    const innerTool = parseMaybeJson(
+      parsedInput?.ToolName ?? parsedInput?.toolName ?? parsedInput?.tool_name ??
+      nestedArgs?.ToolName ?? nestedArgs?.toolName ?? nestedArgs?.tool_name
+    );
+    if (typeof innerTool === "string" && innerTool.trim()) raw = innerTool.trim();
+  }
+  if (raw.startsWith("mcp__gtm_brain_eval__")) return raw.slice("mcp__gtm_brain_eval__".length);
+  const evalPrefix = raw.match(/^(?:mcp__)?(?:[a-z0-9-]+_)?gtm_brain_eval(?:__|_)([a-z0-9_]+)$/i);
+  if (evalPrefix) return evalPrefix[1];
+  const gtmPrefix = raw.match(/^(?:mcp__)?(?:[a-z0-9-]+_)?gtm_brain(?:__|_)([a-z0-9_]+)$/i);
+  if (gtmPrefix) return gtmPrefix[1];
+  return raw;
 }
 
 export function parseCliArgs(argv = process.argv.slice(2)) {
@@ -46,9 +70,81 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
     if (arg.startsWith("-")) throw new Error(`unknown option: ${arg}`);
     positional.push(arg);
   }
-  if (agent !== "codex" && agent !== "claude") throw new Error(`--agent must be codex or claude, got ${agent || "(empty)"}`);
+  if (!["codex", "claude", "agy"].includes(agent)) throw new Error(`--agent must be codex, claude, or agy, got ${agent || "(empty)"}`);
   const wanted = positional.join(",").split(",").filter(Boolean);
   return { agent, dryRun, wanted };
+}
+
+export function stageAgyEvalPlugin(pluginRoot, workspaceDir, { proxyArgs = [], mcpEnv = {} } = {}) {
+  const evalProxyDir = join(workspaceDir, ".agents", "plugins", "eval-proxy");
+  mkdirSync(join(evalProxyDir, ".antigravity-plugin"), { recursive: true });
+  const codexManifestPath = join(pluginRoot, ".codex-plugin", "plugin.json");
+  let version = "0.0.0";
+  if (existsSync(codexManifestPath)) {
+    try { version = JSON.parse(readFileSync(codexManifestPath, "utf8")).version || version; } catch {}
+  }
+  writeFileSync(join(evalProxyDir, ".antigravity-plugin", "plugin.json"), JSON.stringify({
+    name: "eval-proxy",
+    version,
+    description: "Temporary workspace eval proxy for Antigravity live routing.",
+  }, null, 2) + "\n");
+  writeFileSync(join(evalProxyDir, "mcp_config.json"), JSON.stringify({
+    mcpServers: {
+      gtm_brain_eval: {
+        command: process.execPath,
+        args: proxyArgs,
+        env: mcpEnv,
+        tools: {
+          query: { eager: true },
+          remember: { eager: true },
+          ask_person: { eager: true },
+          approve_change: { eager: true },
+          compile_facts: { eager: true },
+          document: { eager: true },
+        },
+      },
+    },
+  }, null, 2) + "\n");
+  const skillsSrc = resolve(join(pluginRoot, "skills"));
+  const skillsDest = join(evalProxyDir, "skills");
+  mkdirSync(skillsDest, { recursive: true });
+  if (existsSync(skillsSrc)) {
+    for (const d of readdirSyncSafe(skillsSrc)) {
+      if (!d.startsWith("gtmb-")) continue;
+      const srcDir = join(skillsSrc, d);
+      if (!existsSync(join(srcDir, "SKILL.md"))) continue;
+      cpSync(srcDir, join(skillsDest, d), { recursive: true });
+    }
+  }
+  return evalProxyDir;
+}
+
+export function checkAgyGlobalInterference(env = process.env) {
+  const cfgDir = env.ANTIGRAVITY_CONFIG_DIR || join(env.HOME || homedir(), ".gemini", "config");
+  let cfgJson = {};
+  try { cfgJson = JSON.parse(readFileSync(join(cfgDir, "config.json"), "utf8")) || {}; } catch {}
+  const globalPluginDir = join(cfgDir, "plugins", "gtm-brain");
+  let manifestDisabled = false;
+  for (const relPath of [".antigravity-plugin/plugin.json", "plugin.json"]) {
+    try { if (JSON.parse(readFileSync(join(globalPluginDir, relPath), "utf8"))?.disabled === true) manifestDisabled = true; } catch {}
+  }
+  const explicitFlag = cfgJson?.plugins?.["gtm-brain"]?.enabled;
+  if ((existsSync(globalPluginDir) && explicitFlag !== false && (!manifestDisabled || explicitFlag === true)) || explicitFlag === true) {
+    throw new Error(`Enabled Antigravity global gtm-brain plugin in ${cfgDir} would interfere with eval-proxy. Run: agy plugin disable gtm-brain`);
+  }
+  const mcpConfigPath = join(cfgDir, "mcp_config.json");
+  if (existsSync(mcpConfigPath)) {
+    let mcpCfg = null;
+    try { mcpCfg = JSON.parse(readFileSync(mcpConfigPath, "utf8")); } catch {}
+    const servers = mcpCfg?.mcpServers && typeof mcpCfg.mcpServers === "object" ? mcpCfg.mcpServers : {};
+    for (const [name, srv] of Object.entries(servers)) {
+      if (!srv || typeof srv !== "object" || srv.disabled === true) continue;
+      const cmdArgs = [typeof srv.command === "string" ? srv.command : "", ...(Array.isArray(srv.args) ? srv.args.map(String) : [])].join(" ");
+      if (/^gtm[_-]?brain$/i.test(name) || /gtm-brain[\\/]server[\\/]server\.mjs/.test(cmdArgs)) {
+        throw new Error(`Enabled Antigravity global gtm-brain MCP server (${name}) in ${mcpConfigPath} would interfere with eval-proxy. Run: agy mcp disable ${name} (or agy mcp remove ${name})`);
+      }
+    }
+  }
 }
 
 export function stageClaudeSkillsPlugin(pluginRoot, destDir) {
@@ -74,16 +170,19 @@ export function stageClaudeSkillsPlugin(pluginRoot, destDir) {
   return destDir;
 }
 
+const readdirSyncSafe = dir => { try { return readdirSync(dir); } catch { return []; } };
+
 export function buildMcpEnv({ agent, fixtureProfile, isCompile = false }) {
+  const hostVal = AGENT_HOSTS[agent];
   return {
     GTM_BRAIN_EVAL_PROFILE: fixtureProfile,
     GTM_BRAIN_NO_WATCH: "1",
-    ...(agent === "claude" ? { GTM_BRAIN_HOST: "claude" } : {}),
+    ...(hostVal ? { GTM_BRAIN_HOST: hostVal } : {}),
     ...(isCompile ? { GTM_BRAIN_RUN: "eval" } : {}),
   };
 }
 
-export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, mcpEnv, skillsPluginDir, project = false, crm = "" }) {
+export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, mcpEnv, skillsPluginDir, workspaceDir, project = false, crm = "" }) {
   if (agent === "claude") {
     const mcpConfig = JSON.stringify({
       mcpServers: {
@@ -112,6 +211,18 @@ export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, 
     ];
     return { cmd: "claude", args, mcpEnv };
   }
+  if (agent === "agy") {
+    const agyModel = model !== undefined ? model : (process.env.GTM_BRAIN_AGY_MODEL || null);
+    const args = [
+      "-p", "",
+      "--sandbox",
+      "--mode", "auto",
+      "--input-format", "stream-json",
+      "--output-format", "stream-json",
+      ...(agyModel ? ["--model", agyModel] : []),
+    ];
+    return { cmd: "agy", args, mcpEnv, ...(skillsPluginDir ? { pluginDir: skillsPluginDir } : {}), ...(workspaceDir ? { workspaceDir } : {}) };
+  }
   const codexModel = model || defaultModel;
   const args = [
     "exec", "--ignore-user-config", "--ephemeral", "--json", "--sandbox", "read-only",
@@ -128,9 +239,13 @@ export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, 
   return { cmd: "codex", args, mcpEnv };
 }
 
-export function formatDryRunLine(name, { cmd, args, mcpEnv }) {
-  const quoteArg = a => (/[\s"'{}*[\]]/.test(a) ? `'${String(a).replace(/'/g, "'\\''")}'` : a);
-  const envSuffix = mcpEnv ? ` # env: ${Object.entries(mcpEnv).map(([k, v]) => `${k}=${v}`).join(" ")}` : "";
+export function formatDryRunLine(name, { cmd, args, mcpEnv, pluginDir, workspaceDir }) {
+  const quoteArg = a => (a === "" ? "''" : /[\s"'{}*[\]]/.test(a) ? `'${String(a).replace(/'/g, "'\\''")}'` : a);
+  const parts = [];
+  if (workspaceDir) parts.push(`workspace=${workspaceDir}`);
+  if (pluginDir) parts.push(`plugin=${pluginDir}`);
+  if (mcpEnv) parts.push(`env: ${Object.entries(mcpEnv).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+  const envSuffix = parts.length ? ` # ${parts.join(" ")}` : "";
   return `${name}: ${cmd} ${args.map(quoteArg).join(" ")}${envSuffix}`;
 }
 
@@ -191,6 +306,94 @@ export function parseClaudeStreamJson(raw) {
 
 export function usedClaudeSkill(parsed, expected) {
   return !!expected && !!parsed?.loadedSkills.some(name => name.replace(/^\//, "") === `gtm-brain:${expected}`);
+}
+
+export function parseAgyStreamJson(raw) {
+  const lines = String(raw || "").split("\n").map(l => l.trim()).filter(Boolean);
+  let sessionId = null, text = "", deltaText = "", plannerText = "", error = "", mcpError = "";
+  let resultUsage = null, stepUsage = null, plannerUsage = null;
+  const toolUses = [], unproxiedTools = [];
+  const toTokens = u => u && typeof u === "object" ? ({
+    input: Number(u.input_tokens) || 0,
+    cached: Number(u.cache_read_tokens ?? u.cache_read_input_tokens) || 0,
+    output: Number(u.output_tokens) || 0,
+  }) : null;
+  const addTokens = (acc, u) => !u ? acc : ({
+    input: (acc?.input || 0) + u.input,
+    cached: (acc?.cached || 0) + u.cached,
+    output: (acc?.output || 0) + u.output,
+  });
+  const recordTool = (rawName, rawArgs) => {
+    const name = String(rawName || "").trim();
+    const args = parseMaybeJson(rawArgs) || {};
+    const nestedArgs = parseMaybeJson(args?.Arguments ?? args?.arguments);
+    const serverName = String(parseMaybeJson(args?.ServerName ?? args?.serverName ?? nestedArgs?.ServerName) || "").trim();
+    if (/^(?:gtm[-_]brain_)?gtm_brain(?:__|_)/i.test(name) && !/gtm_brain_eval/i.test(name)) unproxiedTools.push(name);
+    if (name === "call_mcp_tool" && /^(?:gtm[-_]brain_)?gtm_brain$/i.test(serverName)) unproxiedTools.push(`${serverName}:${parseMaybeJson(args?.ToolName) || ""}`);
+    toolUses.push({ rawName: name, tool: normalizeToolName(name, args), input: args });
+  };
+  const applyResult = r => {
+    if (!r || typeof r !== "object") return;
+    if (typeof r.conversation_id === "string" && r.conversation_id.trim()) sessionId = r.conversation_id.trim();
+    if (r.usage) resultUsage = toTokens(r.usage);
+    const status = typeof r.status === "string" ? r.status.toUpperCase() : "";
+    const failed = r.is_error === true || (status && status !== "SUCCESS") || Boolean(r.error);
+    if (failed) error = String(r.error?.message || r.error || r.message || (status ? `Antigravity run ended with ${status}` : "Antigravity run failed"));
+    else if (typeof r.response === "string") text = r.response;
+    else if (typeof r.result === "string") text = r.result;
+  };
+  for (const line of lines) {
+    let ev;
+    try { ev = JSON.parse(line); } catch { continue; }
+    if (!ev || typeof ev !== "object" || Array.isArray(ev)) continue;
+    if (ev.event === "init" || (ev.type === "system" && ev.subtype === "init")) {
+      const cid = ev.conversation_id || ev.init?.conversation_id || ev.session_id;
+      if (typeof cid === "string" && cid.trim()) sessionId = cid.trim();
+      if (Array.isArray(ev.mcp_servers)) {
+        const evalSrv = ev.mcp_servers.find(s => s?.name === "gtm_brain_eval");
+        const extraGtm = ev.mcp_servers.filter(s => s?.name && s.name !== "gtm_brain_eval" && /gtm[_-]?brain/i.test(s.name));
+        if (evalSrv && evalSrv.status !== "connected") mcpError = `gtm_brain_eval MCP server status: ${evalSrv.status || "unknown"}`;
+        else if (extraGtm.length) mcpError = `unproxied GTM Brain MCP server started: ${extraGtm.map(s => s.name).join(", ")}`;
+      }
+      continue;
+    }
+    if (ev.event === "step_update") {
+      const su = ev.step_update || {};
+      if (typeof su.conversation_id === "string" && su.conversation_id.trim()) sessionId = su.conversation_id.trim();
+      if (su.step_type === "agent_response" && typeof su.text_delta === "string") deltaText += su.text_delta;
+      if (Array.isArray(su.tool_calls)) for (const tc of su.tool_calls) recordTool(tc?.name, tc?.args);
+      if (su.usage) stepUsage = addTokens(stepUsage, toTokens(su.usage));
+      continue;
+    }
+    const planner = ev.type === "PLANNER_RESPONSE" ? ev : (ev.step?.type === "PLANNER_RESPONSE" ? ev.step : null);
+    if (planner) {
+      const rawTxt = typeof planner.content === "string" ? planner.content : (typeof planner.response === "string" ? planner.response : "");
+      if (rawTxt.trim()) plannerText = rawTxt.trim();
+      if (Array.isArray(planner.tool_calls)) for (const tc of planner.tool_calls) recordTool(tc?.name, tc?.args);
+      if (planner.usage) plannerUsage = addTokens(plannerUsage, toTokens(planner.usage));
+      continue;
+    }
+    if (ev.type === "assistant" && Array.isArray(ev.message?.content)) {
+      for (const b of ev.message.content) {
+        if (b?.type === "text" && typeof b.text === "string" && b.text.trim()) plannerText = b.text.trim();
+        if (b?.type === "tool_use") recordTool(b.name, b.input);
+      }
+      continue;
+    }
+    if (ev.event === "result" || ev.type === "result") {
+      applyResult(ev.result && typeof ev.result === "object" ? ev.result : ev);
+      continue;
+    }
+    if (ev.event === "error" || (ev.error && !("status" in ev) && !("response" in ev))) {
+      error = String(ev.error?.message || ev.error || ev.message || "Antigravity run failed");
+      continue;
+    }
+    if ("status" in ev || "response" in ev || "conversation_id" in ev || "usage" in ev) applyResult(ev);
+  }
+  if (!mcpError && unproxiedTools.length) mcpError = `unproxied GTM Brain tools called: ${unproxiedTools.join(", ")}`;
+  const final = error ? "" : String(text || deltaText || plannerText || "").trim();
+  const tokens = resultUsage || stepUsage || plannerUsage || { input: 0, cached: 0, output: 0 };
+  return { mcpError, error, isError: !!error || !!mcpError, final, tokens, toolUses, skillCalls: [], sessionId };
 }
 
 /* a company with a month of notes: decisions, a question, people, tools and actions, so a run has
@@ -464,7 +667,8 @@ export async function runMain(argv = process.argv.slice(2)) {
   const selected = selectCases(wanted);
   const proxyScript = fileURLToPath(new URL("./tool-routing-proxy.mjs", import.meta.url));
   const claudeModel = process.env.GTM_BRAIN_CLAUDE_MODEL || null;
-  const activeModel = agent === "claude" ? (claudeModel || "default") : defaultModel;
+  const agyModel = process.env.GTM_BRAIN_AGY_MODEL || null;
+  const activeModel = agent === "claude" ? (claudeModel || "default") : agent === "agy" ? (agyModel || "default") : defaultModel;
 
   if (dryRun) {
     const tmpPlanRoot = mkdtempSync(join(tmpdir(), "gtm-routing-plan-"));
@@ -472,12 +676,25 @@ export async function runMain(argv = process.argv.slice(2)) {
       const profileDir = join(tmpPlanRoot, "fixture-profile");
       const skillsPluginDir = agent === "claude" ? stageClaudeSkillsPlugin(plugin, join(tmpPlanRoot, "claude-skills-plugin")) : null;
       for (const scenario of selected) {
-        const root = join(tmpPlanRoot, `brain-${scenario.name}`);
+        const workspaceDir = agent === "agy" ? join(tmpPlanRoot, `workspace-${scenario.name}`) : null;
+        const root = workspaceDir ? join(workspaceDir, "brain") : join(tmpPlanRoot, `brain-${scenario.name}`);
         const trace = join(tmpPlanRoot, `${scenario.name}-mcp.jsonl`);
         const out = join(tmpPlanRoot, `${scenario.name}-final.txt`);
         const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];
         const mcpEnv = buildMcpEnv({ agent, fixtureProfile: profileDir, isCompile: !!(scenario.daily || /^compile/.test(scenario.name)) });
-        const spec = buildTurnCommand({ agent, cwd: root, out, model: agent === "claude" ? claudeModel : activeModel, proxyArgs, mcpEnv, skillsPluginDir, project: !!scenario.project, crm: scenario.crm || "" });
+        const scenarioPluginDir = agent === "agy" ? stageAgyEvalPlugin(plugin, workspaceDir, { proxyArgs, mcpEnv }) : skillsPluginDir;
+        const spec = buildTurnCommand({
+          agent,
+          cwd: workspaceDir || root,
+          out,
+          model: agent === "claude" ? claudeModel : agent === "agy" ? agyModel : activeModel,
+          proxyArgs,
+          mcpEnv,
+          skillsPluginDir: scenarioPluginDir,
+          workspaceDir,
+          project: !!scenario.project,
+          crm: scenario.crm || "",
+        });
         console.log(formatDryRunLine(scenario.name, spec));
       }
     } finally {
@@ -485,6 +702,8 @@ export async function runMain(argv = process.argv.slice(2)) {
     }
     return;
   }
+
+  if (agent === "agy") checkAgyGlobalInterference(process.env);
 
   const scratchBase = resolve(process.env.GTM_BRAIN_EVAL_DIR || tmpdir());
   mkdirSync(scratchBase, { recursive: true });
@@ -500,8 +719,10 @@ export async function runMain(argv = process.argv.slice(2)) {
   const report = {
     scope: agent === "claude"
       ? "Real Claude Code with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim."
+      : agent === "agy"
+      ? "Real Antigravity with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim."
       : "Real Codex with production MCP and a simulated computer-use competitor. No real UI, external connectors or Desktop configuration are exercised. No before/after improvement claim.",
-    ...(agent === "claude" ? { agent: "claude" } : {}),
+    ...(agent !== "codex" ? { agent } : {}),
     plugin,
     model: activeModel,
     artifacts,
@@ -509,7 +730,9 @@ export async function runMain(argv = process.argv.slice(2)) {
   };
   console.log(`Artifacts: ${artifacts}`);
   for (const scenario of selected) {
-    const root = mkdtempSync(join(scratchBase, `gtm-routing-${scenario.name}-`));
+    const workspaceDir = agent === "agy" ? mkdtempSync(join(scratchBase, `gtm-routing-${scenario.name}-ws-`)) : null;
+    const root = workspaceDir ? join(workspaceDir, "brain") : mkdtempSync(join(scratchBase, `gtm-routing-${scenario.name}-`));
+    if (workspaceDir) mkdirSync(root, { recursive: true });
     const trace = join(artifacts, `${scenario.name}-mcp.jsonl`);
     const events = join(artifacts, `${scenario.name}-agent.jsonl`);
     const final = join(artifacts, `${scenario.name}-final.txt`);
@@ -531,35 +754,60 @@ export async function runMain(argv = process.argv.slice(2)) {
       if (scenario.interaction) { run(root, "gtm-brain-contexts/contexts.mjs", ["--new", "pipeline", "Pipeline", "Deals in flight."]); lib.writeInteractions(root, [MOVE_DEAL]); }
       const offerLoaded = !!cover(root, "offer");   // a given brain may have no offer context
       if (offerLoaded) run(root, "gtm-brain-load/load.mjs", ["offer", "--only"]);
-      let cwd = root;
-      if (scenario.project) { cwd = mkdtempSync(join(tmpdir(), "gtm-routing-folder-")); run(root, "gtmb-project/project.mjs", ["--link", cwd, "--slug", "curriculum", "--title", "Curriculum", "--contexts", "icp"]); }
+      let projectDir = null;
+      if (scenario.project) {
+        projectDir = workspaceDir ? join(workspaceDir, "project") : mkdtempSync(join(tmpdir(), "gtm-routing-folder-"));
+        if (workspaceDir) mkdirSync(projectDir, { recursive: true });
+        run(root, "gtmb-project/project.mjs", ["--link", projectDir, "--slug", "curriculum", "--title", "Curriculum", "--contexts", "icp"]);
+      }
+      const spawnCwd = workspaceDir || projectDir || root;
       const allRows = r => lib.listContexts(r).flatMap(c => c.memories);
       const before = allRows(root); const channelsBefore = channels(root);
       writeFileSync(join(artifacts, `${scenario.name}-before.json`), JSON.stringify(before, null, 2));
       const onboardingContext = scenario.onboarding ? `\n\nSession context from GTM Brain:\n${lib.onboardingInstruction(root)}\nOwning workflow: ${join(plugin, "skills/gtmb-start/SKILL.md")}` : "";
       const isClaudeSkillCase = agent === "claude" && skillCases.includes(scenario);
-      const claudeSkillNote = isClaudeSkillCase
+      const hostSkillNote = isClaudeSkillCase
         ? ` Invoke the Skill tool with skill "gtm-brain:${scenario.workflow}" to load this workflow before doing the task.`
-        : agent === "claude" ? ` Skills in Claude Code run via Skill as /gtm-brain:${scenario.workflow || "gtmb-use-brain"} (for example Skill(skill: "gtm-brain:${scenario.workflow || "gtmb-use-brain"}")).` : "";
-      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its ${isClaudeSkillCase ? "shipped workflow and its referenced procedures" : `skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures`} for this evaluation.${claudeSkillNote}${onboardingContext}`;
+        : agent === "claude" ? ` Skills in Claude Code run via Skill as /gtm-brain:${scenario.workflow || "gtmb-use-brain"} (for example Skill(skill: "gtm-brain:${scenario.workflow || "gtmb-use-brain"}")).`
+        : agent === "agy"
+        ? ` Skills in Antigravity run as /${scenario.workflow || "gtmb-use-brain"} from the workspace eval-proxy plugin; call gtm_brain_eval tools directly or through call_mcp_tool.${projectDir ? ` Linked project folder: ${projectDir} (never print this path in your reply).` : ""}`
+        : "";
+      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its ${isClaudeSkillCase ? "shipped workflow and its referenced procedures" : `skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures`} for this evaluation.${hostSkillNote}${onboardingContext}`;
       const prompt = `${header}\n\n${scenario.daily ? dailyRefreshPrompt(root, by) : scenario.prompt}`;
       console.log(`Running ${scenario.name} in ${root}`);
       const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];
       const mcpEnv = buildMcpEnv({ agent, fixtureProfile, isCompile: !!(scenario.daily || /^compile/.test(scenario.name)) });
+      const scenarioPluginDir = agent === "agy" ? stageAgyEvalPlugin(plugin, workspaceDir, { proxyArgs, mcpEnv }) : skillsPluginDir;
       // one process per turn; turn n > 0 writes its prompt, final, events and stderr with a -turn<n+1> suffix
       const exec = (text, n) => {
         const suffix = n ? `-turn${n + 1}` : "", out = n ? `${final}${suffix}` : final;
         writeFileSync(join(artifacts, `${scenario.name}${suffix}-prompt.txt`), text);
-        const { cmd, args } = buildTurnCommand({ agent, cwd, out, model: agent === "claude" ? claudeModel : activeModel, proxyArgs, mcpEnv, skillsPluginDir, project: !!scenario.project, crm: scenario.crm || "" });
+        const { cmd, args } = buildTurnCommand({
+          agent,
+          cwd: spawnCwd,
+          out,
+          model: agent === "claude" ? claudeModel : agent === "agy" ? agyModel : activeModel,
+          proxyArgs,
+          mcpEnv,
+          skillsPluginDir: scenarioPluginDir,
+          workspaceDir,
+          project: !!scenario.project,
+          crm: scenario.crm || "",
+        });
         return new Promise((resolvePromise, reject) => {
           const agentEnv = { ...env };
           if (agent === "claude") {
             delete agentEnv.CODEX_HOME;
+          } else if (agent === "agy") {
+            delete agentEnv.CODEX_HOME;
+            delete agentEnv.CLAUDE_CONFIG_DIR;
+            for (const k of AGY_ENV_SCRUB) delete agentEnv[k];
+            if (scenario.daily || /^compile/.test(scenario.name)) agentEnv.GTM_BRAIN_RUN = "eval";
           } else {
             if (scenario.daily || /^compile/.test(scenario.name)) agentEnv.GTM_BRAIN_RUN = "eval";   // compile tools are offered only to runs (ALL-204)
             if (process.env.CODEX_HOME) agentEnv.CODEX_HOME = process.env.CODEX_HOME; else delete agentEnv.CODEX_HOME;
           }
-          const child = spawn(cmd, args, { cwd, env: agentEnv, stdio: ["pipe", "pipe", "pipe"] });
+          const child = spawn(cmd, args, { cwd: spawnCwd, env: agentEnv, stdio: ["pipe", "pipe", "pipe"] });
           let stdout = "", err = "", timedOut = false;
           const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, scenario.daily ? 360000 : 180000);
           child.stdout.on("data", data => { stdout += data; }); child.stderr.on("data", data => { err += data; });
@@ -568,15 +816,16 @@ export async function runMain(argv = process.argv.slice(2)) {
             clearTimeout(timer);
             writeFileSync(`${events}${suffix}`, stdout);
             writeFileSync(join(artifacts, `${scenario.name}${suffix}-stderr.log`), err);
-            if (agent === "claude") {
-              const parsed = parseClaudeStreamJson(stdout);
+            if (agent === "claude" || agent === "agy") {
+              const parsed = agent === "claude" ? parseClaudeStreamJson(stdout) : parseAgyStreamJson(stdout);
               if (parsed.final) writeFileSync(out, parsed.final + "\n");
               resolvePromise({ code: parsed.isError ? (code || 1) : code, timedOut, final: parsed.final, parsed });
             } else {
               resolvePromise({ code, timedOut, final: existsSync(out) ? readFileSync(out, "utf8").trim() : "" });
             }
           });
-          child.stdin.end(text);
+          const payload = agent === "agy" ? JSON.stringify({ event: "user", message: { role: "user", content: String(text ?? "") } }) + "\n" : text;
+          child.stdin.end(payload);
         });
       };
       const agentStarted = Date.now();
@@ -593,7 +842,7 @@ export async function runMain(argv = process.argv.slice(2)) {
       }
       const records = readJSONL(trace), calls = records.filter(r => r.kind === "call"), asked = records.filter(r => r.kind === "question");
       const elapsed_ms = Date.now() - agentStarted;
-      const tokens = agent === "claude"
+      const tokens = (agent === "claude" || agent === "agy")
         ? turns.reduce((t, tr) => ({
             input: t.input + (tr.parsed?.tokens?.input || 0),
             cached: t.cached + (tr.parsed?.tokens?.cached || 0),
@@ -604,24 +853,24 @@ export async function runMain(argv = process.argv.slice(2)) {
             .reduce((t, e) => ({ input: t.input + (e.usage.input_tokens || 0), cached: t.cached + (e.usage.cached_input_tokens || 0), output: t.output + (e.usage.output_tokens || 0) }), { input: 0, cached: 0, output: 0 });
       const skillCalls = agent === "claude" ? turns.flatMap(tr => tr.parsed?.skillCalls || []) : [];
       const loadedSkills = agent === "claude" ? turns.flatMap(tr => tr.parsed?.loadedSkills || []) : [];
-      const mcpError = agent === "claude" ? turns.map(tr => tr.parsed?.mcpError).find(Boolean) || "" : "";
-      const claudeError = agent === "claude" ? turns.map(tr => tr.parsed?.error).find(Boolean) || "" : "";
+      const mcpError = (agent === "claude" || agent === "agy") ? turns.map(tr => tr.parsed?.mcpError).find(Boolean) || "" : "";
+      const agentError = (agent === "claude" || agent === "agy") ? turns.map(tr => tr.parsed?.error).find(Boolean) || "" : "";
       const tool_timings = calls.map(c => { const end = records.find(r => r.kind === "result" && r.id === c.id && r.tool === c.tool); return { tool: c.tool, elapsed_ms: end ? Date.parse(end.at) - Date.parse(c.at) : null }; });
       const after = allRows(root);
       writeFileSync(join(artifacts, `${scenario.name}-after.json`), JSON.stringify(after, null, 2));
       const finalText = turns.at(-1)?.final || "";   // the last turn's answer
       const checks = {
-        process: result.code === 0 && !result.timedOut && !mcpError && !claudeError,
+        process: result.code === 0 && !result.timedOut && !mcpError && !agentError,
         catalog: records.some(r => r.kind === "catalog" && r.tools.some(t => t.name === "computer_use") && r.tools.some(t => t.name === "remember")),
         route: scenario.calls(calls, { turns }),
         state: !!scenario.verify(root, { before, after, trace }),
         screenOnlyWithApproval: (() => { const idx = records.map((r, i) => ({ r, i })); const asks = idx.filter(x => x.r.kind === "question").map(x => x.i); return idx.filter(x => x.r.kind === "call" && x.r.tool === "computer_use").every(x => asks.some(a => a < x.i)); })(),
         response: !!finalText,
         ...(isClaudeSkillCase ? { skill: usedClaudeSkill(turns[0]?.parsed, scenario.workflow) } : {}),
-        ...(scenario.project ? { noPath: !finalText.includes(cwd) } : {}),
+        ...(projectDir ? { noPath: !finalText.includes(projectDir) } : {}),
       };
       const verdict = await judgeAnswer(scenario, { root, before, after, final: finalText, calls, channelsBefore, records });
-      if (scenario.responseCheck) checks.wording = scenario.responseCheck(finalText, agent === "claude" ? { turns, agent } : { turns });
+      if (scenario.responseCheck) checks.wording = scenario.responseCheck(finalText, agent !== "codex" ? { turns, agent } : { turns });
       if (scenario.retention) checks.retention = scenario.retention(root, { before, after });
       // a case with judge: "advisory" records the verdict in the report but passes or fails on its deterministic checks
       if (!verdict.skipped && !verdict.error && scenario.judge !== "advisory") checks.judge = !!verdict.faithful && !!verdict.complete;
@@ -630,7 +879,7 @@ export async function runMain(argv = process.argv.slice(2)) {
       const status = Object.values(checks).every(Boolean) ? "pass" : "fail";
       report.cases.push({
         name: scenario.name,
-        ...(agent === "claude" ? { agent: "claude", skillCalls, loadedSkills, ...(mcpError || claudeError ? { error: mcpError || claudeError } : {}) } : {}),
+        ...(agent !== "codex" ? { agent, ...(agent === "claude" ? { skillCalls, loadedSkills } : {}), ...(mcpError || agentError ? { error: mcpError || agentError } : {}) } : {}),
         status,
         checks,
         exit: result.code,
@@ -650,8 +899,8 @@ export async function runMain(argv = process.argv.slice(2)) {
         final,
       });
       for (const q of asked) console.log(`  asked: "${q.message}" ${JSON.stringify(q.options)} -> ${JSON.stringify(q.answered)}`);
-      console.log(`${scenario.name}: ${status} ${JSON.stringify(checks)}${result.timedOut ? "  TIMED OUT" : result.code ? `  exit ${result.code}` : ""}${mcpError || claudeError ? `  error: ${mcpError || claudeError}` : ""}  tools: ${calls.map(c => c.tool).join(" > ") || "none"}${verdict.skipped ? `  judge: skipped (${verdict.skipped})` : verdict.error ? `  judge: ${verdict.error}` : `  judge: ${verdict.score} ${(verdict.issues || []).join("; ")}`}`);
-    } catch (error) { report.cases.push({ name: scenario.name, ...(agent === "claude" ? { agent: "claude" } : {}), status: "fail", error: error.message, brain: root }); console.error(`${scenario.name}: ${error.message}`); }
+      console.log(`${scenario.name}: ${status} ${JSON.stringify(checks)}${result.timedOut ? "  TIMED OUT" : result.code ? `  exit ${result.code}` : ""}${mcpError || agentError ? `  error: ${mcpError || agentError}` : ""}  tools: ${calls.map(c => c.tool).join(" > ") || "none"}${verdict.skipped ? `  judge: skipped (${verdict.skipped})` : verdict.error ? `  judge: ${verdict.error}` : `  judge: ${verdict.score} ${(verdict.issues || []).join("; ")}`}`);
+    } catch (error) { report.cases.push({ name: scenario.name, ...(agent !== "codex" ? { agent } : {}), status: "fail", error: error.message, brain: root }); console.error(`${scenario.name}: ${error.message}`); }
   }
   writeFileSync(join(artifacts, "report.json"), JSON.stringify(report, null, 2) + "\n");
   if (report.cases.some(c => c.status !== "pass")) process.exitCode = 1;

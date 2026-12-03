@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
@@ -10,10 +10,13 @@ import {
   normalizeToolName,
   parseCliArgs,
   stageClaudeSkillsPlugin,
+  stageAgyEvalPlugin,
+  checkAgyGlobalInterference,
   buildMcpEnv,
   buildTurnCommand,
   parseClaudeStreamJson,
   usedClaudeSkill,
+  parseAgyStreamJson,
 } from "./live/tool-routing.mjs";
 import { ALLOWED_TOOLS, BASE_ALLOWED_TOOLS, buildAllowedTools, pickFormAnswer } from "./live/tool-routing-proxy.mjs";
 import { skillCases } from "./live/skill-cases.mjs";
@@ -170,14 +173,87 @@ test("tool-routing.mjs --dry-run prints exact Claude and Codex plans cleanly wit
   assert.doesNotMatch(codexOut, /GTM_BRAIN_HOST/);
 
   assert.deepEqual(parseCliArgs(["skills", "--agent", "claude", "--dry-run"]), { agent: "claude", dryRun: true, wanted: ["skills"] });
+  assert.deepEqual(parseCliArgs(["skills", "--agent", "agy", "--dry-run"]), { agent: "agy", dryRun: true, wanted: ["skills"] });
   assert.deepEqual(parseCliArgs(["skill-todo"]), { agent: "codex", dryRun: false, wanted: ["skill-todo"] });
-  assert.throws(() => parseCliArgs(["--agent", "other"]), /must be codex or claude/);
+  assert.throws(() => parseCliArgs(["--agent", "other"]), /must be codex, claude, or agy/);
   const claudeEnv = buildMcpEnv({ agent: "claude", fixtureProfile: "/tmp/p", isCompile: true });
   assert.equal(claudeEnv.GTM_BRAIN_HOST, "claude");
   assert.equal(claudeEnv.GTM_BRAIN_RUN, "eval");
   const claudeTurn = buildTurnCommand({ agent: "claude", cwd: "/tmp/b", proxyArgs: ["x"], mcpEnv: claudeEnv, skillsPluginDir: "/tmp/s" });
   assert.equal(claudeTurn.cmd, "claude");
   assert.ok(!claudeTurn.args.includes("--model"));
+});
+
+test("AGY-2 AC4: agy --dry-run, call_mcp_tool/<plugin>_<server> normalization, parent workspace staging cleanliness, and interference guard", t => {
+  assert.equal(normalizeToolName("eval-proxy_gtm_brain_eval_remember"), "remember");
+  assert.equal(normalizeToolName("gtm_brain_eval_query"), "query");
+  assert.equal(normalizeToolName("call_mcp_tool", { ServerName: "eval-proxy_gtm_brain_eval", ToolName: "load_context", Arguments: "{}" }), "load_context");
+  assert.equal(normalizeToolName("call_mcp_tool", { Arguments: JSON.stringify({ ToolName: "compile_facts" }) }), "compile_facts");
+
+  const agyOut = execFileSync(process.execPath, [routingScript, "skills", "--agent", "agy", "--dry-run"], { encoding: "utf8" }).trim();
+  const agyLines = agyOut.split("\n");
+  assert.equal(agyLines.length, skillCases.length);
+  for (const line of agyLines) {
+    assert.match(line, /agy -p '' --sandbox --mode auto --input-format stream-json --output-format stream-json/);
+    assert.match(line, /GTM_BRAIN_HOST=agy/);
+    assert.match(line, /GTM_BRAIN_NO_WATCH=1/);
+    assert.match(line, /\.agents\/plugins\/eval-proxy/);
+  }
+
+  const agyEvents = [
+    JSON.stringify({ event: "init", conversation_id: "agy-conv-1" }),
+    JSON.stringify({
+      type: "PLANNER_RESPONSE",
+      content: "Calling tools.",
+      tool_calls: [
+        { name: "eval-proxy_gtm_brain_eval_query", args: { object: "status" } },
+        { name: "call_mcp_tool", args: { ServerName: "eval-proxy_gtm_brain_eval", Arguments: JSON.stringify({ ToolName: "remember" }) } },
+      ],
+    }),
+    JSON.stringify({ event: "result", status: "SUCCESS", conversation_id: "agy-conv-1", response: "Saved.", usage: { input_tokens: 100, cache_read_tokens: 25, output_tokens: 12 } }),
+  ].join("\n");
+  const parsed = parseAgyStreamJson(agyEvents);
+  assert.equal(parsed.isError, false);
+  assert.equal(parsed.sessionId, "agy-conv-1");
+  assert.equal(parsed.final, "Saved.");
+  assert.deepEqual(parsed.tokens, { input: 100, cached: 25, output: 12 });
+  assert.deepEqual(parsed.toolUses.map(x => x.tool), ["query", "remember"]);
+
+  const unproxiedAgy = parseAgyStreamJson(JSON.stringify({
+    type: "PLANNER_RESPONSE",
+    tool_calls: [{ name: "gtm-brain_gtm_brain_query", args: {} }],
+  }));
+  assert.equal(unproxiedAgy.isError, true);
+  assert.match(unproxiedAgy.mcpError, /unproxied GTM Brain tools called/);
+
+  // Parent workspace staging keeps brain and project clean
+  const outer = mkdtempSync(join(tmpdir(), "gtm-agy-stage-"));
+  t.after(() => rmSync(outer, { recursive: true, force: true }));
+  const brainDir = join(outer, "brain"), projectDir = join(outer, "project");
+  mkdirSync(brainDir); mkdirSync(projectDir);
+  const staged = stageAgyEvalPlugin(P, outer, { proxyArgs: ["proxy.mjs"], mcpEnv: buildMcpEnv({ agent: "agy", fixtureProfile: outer }) });
+  assert.ok(existsSync(join(staged, ".antigravity-plugin", "plugin.json")));
+  assert.ok(existsSync(join(staged, "mcp_config.json")));
+  assert.ok(existsSync(join(staged, "skills", "gtmb-todo", "SKILL.md")));
+  assert.equal(existsSync(join(staged, "skills", "gtm-brain-add-file")), false);
+  assert.equal(existsSync(join(brainDir, ".agents")), false);
+  assert.equal(existsSync(join(projectDir, ".agents")), false);
+
+  // Global interference guard: fails fast on enabled global gtm-brain plugin OR standalone gtm_brain in mcp_config.json
+  const cfgClean = join(outer, "cfg-clean"); mkdirSync(cfgClean);
+  assert.doesNotThrow(() => checkAgyGlobalInterference({ ANTIGRAVITY_CONFIG_DIR: cfgClean }));
+
+  const cfgPlugin = join(outer, "cfg-plugin");
+  mkdirSync(join(cfgPlugin, "plugins", "gtm-brain"), { recursive: true });
+  assert.throws(() => checkAgyGlobalInterference({ ANTIGRAVITY_CONFIG_DIR: cfgPlugin }), /agy plugin disable gtm-brain/);
+  writeFileSync(join(cfgPlugin, "config.json"), JSON.stringify({ plugins: { "gtm-brain": { enabled: false } } }));
+  assert.doesNotThrow(() => checkAgyGlobalInterference({ ANTIGRAVITY_CONFIG_DIR: cfgPlugin }));
+
+  const cfgMcp = join(outer, "cfg-mcp"); mkdirSync(cfgMcp);
+  writeFileSync(join(cfgMcp, "mcp_config.json"), JSON.stringify({ mcpServers: { gtm_brain: { command: "node", args: ["/x/server.mjs"] } } }));
+  assert.throws(() => checkAgyGlobalInterference({ ANTIGRAVITY_CONFIG_DIR: cfgMcp }), /agy mcp disable gtm_brain/);
+  writeFileSync(join(cfgMcp, "mcp_config.json"), JSON.stringify({ mcpServers: { gtm_brain: { disabled: true, command: "node", args: ["/x/server.mjs"] } } }));
+  assert.doesNotThrow(() => checkAgyGlobalInterference({ ANTIGRAVITY_CONFIG_DIR: cfgMcp }));
 });
 
 test("tool-routing-proxy.mjs allows modernized tools, answers ask_person schemas, and serves host-aware list_projects", async t => {
@@ -205,7 +281,7 @@ test("tool-routing-proxy.mjs allows modernized tools, answers ask_person schemas
   mkdirSync(brain); mkdirSync(profile);
   execFileSync("git", ["init", "-q", brain]);
   execFileSync("bash", [join(P, "scripts/gtm-brain-setup/setup.sh"), "--company", "Proxy Test", "--one-liner", "Test", "--owner", "Marta Nowak <marta@example.test>"], {
-    cwd: brain, stdio: "ignore", env: { ...process.env, GTM_BRAIN_NO_COMMIT: "1" },
+    cwd: brain, stdio: "ignore", env: { ...process.env, CODEX_HOME: profile, GTM_BRAIN_NO_COMMIT: "1" },
   });
 
   const child = spawn(process.execPath, [proxyScript, brain, trace, "^Yes", "onboarding", "", P], {

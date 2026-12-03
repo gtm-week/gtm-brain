@@ -1,10 +1,13 @@
 process.env.GTM_BRAIN_NO_WATCH = "1";
 process.env.GTM_BRAIN_NO_COMPILE = "1";
 process.env.GTM_BRAIN_NO_SESSION_MAINTENANCE = "1";
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, chmodSync, realpathSync } from "node:fs";
+import { spawnSync, execFileSync, execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile);
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, chmodSync, realpathSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -32,14 +35,21 @@ let DatabaseSync;
 const P = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const repo = new URL("../../../", import.meta.url).pathname.replace(/\/$/, "");
 const agyEnv = { GTM_BRAIN_HOST: "agy" };
+const testProfile = mkdtempSync(join(tmpdir(), "gtm-agy-test-profile-"));
+process.env.CODEX_HOME = testProfile;
+after(() => { try { rmSync(testProfile, { recursive: true, force: true }); } catch {} });
 
 function mkBrain(t, prefix = "gtm-agy-") {
   const root = trackBrain(realpathSync(mkdtempSync(join(tmpdir(), prefix))), P);
-  t.after(() => { try { rmSync(root, { recursive: true, force: true }); } catch {} });
+  const isolatedCodex = mkdtempSync(join(tmpdir(), "gtm-agy-codex-"));
+  t.after(() => {
+    try { rmSync(root, { recursive: true, force: true }); } catch {}
+    try { rmSync(isolatedCodex, { recursive: true, force: true }); } catch {}
+  });
   execFileSync("git", ["init", "-q", root]);
   execFileSync("git", ["-C", root, "config", "commit.gpgsign", "false"]);
   execFileSync("bash", [`${P}/scripts/gtm-brain-setup/setup.sh`, "--company", "Agy Co", "--one-liner", "Testing", "--owner", "Ann Lee <ann@example.test>"], {
-    cwd: root, stdio: "ignore", env: { ...process.env, GTM_BRAIN_NO_COMMIT: "1" },
+    cwd: root, stdio: "ignore", env: { ...process.env, CODEX_HOME: isolatedCodex, GTM_BRAIN_NO_COMMIT: "1" },
   });
   return root;
 }
@@ -634,4 +644,209 @@ console.log(JSON.stringify({ event: "result", status: "SUCCESS", conversation_id
   assert.match(setupDoc, /antigravity:\/\/open\?prompt=/);
   assert.match(cmdDoc, /GTM_BRAIN_HOST=agy/);
   assert.match(cmdDoc, /update-agy\.mjs/);
+});
+
+test("AGY-2 AC1: connect.mjs under agy parses plugins, mcp list, global+plugin mcp_config.json, OAuth tokens, --used prefix strip, advisor filter, and leaks zero secrets", t => {
+  const outer = mkdtempSync(join(tmpdir(), "gtm-agy-connect-"));
+  t.after(() => { try { rmSync(outer, { recursive: true, force: true }); } catch {} });
+  const root = join(outer, "brain"), bin = join(outer, "bin"), cfgDir = join(outer, "cfg"), appDir = join(outer, "app"), codexHome = join(outer, "codex");
+  mkdirSync(root); mkdirSync(bin); mkdirSync(cfgDir); mkdirSync(appDir); mkdirSync(codexHome);
+  linkShellCmds(bin);
+  // Ensure neither codex nor claude is invoked (fail loudly if called)
+  writeFileSync(join(bin, "codex"), "#!/bin/sh\necho 'codex must not be called' >&2\nexit 99\n", { mode: 0o755 });
+  writeFileSync(join(bin, "claude"), "#!/bin/sh\necho 'claude must not be called' >&2\nexit 99\n", { mode: 0o755 });
+
+  execFileSync("git", ["init", "-q", root]);
+  execFileSync("git", ["-C", root, "config", "commit.gpgsign", "false"]);
+  execFileSync("bash", [`${P}/scripts/gtm-brain-setup/setup.sh`, "--company", "Agy Tools Co", "--one-liner", "Testing", "--owner", "Ann Lee <ann@example.test>", "--tools", "Attio, Slack, HubSpot, HeyReach, Fathom"], {
+    cwd: root, stdio: "ignore", env: { ...process.env, CODEX_HOME: codexHome, GTM_BRAIN_NO_COMMIT: "1" },
+  });
+
+  const enabledPluginDir = join(cfgDir, "plugins", "hubspot-plugin");
+  const disabledPluginDir = join(cfgDir, "plugins", "disabled-plugin");
+  mkdirSync(enabledPluginDir, { recursive: true });
+  mkdirSync(disabledPluginDir, { recursive: true });
+  writeFileSync(join(enabledPluginDir, "plugin.json"), JSON.stringify({ name: "hubspot-plugin", displayName: "HubSpot" }));
+  writeFileSync(join(enabledPluginDir, "mcp_config.json"), JSON.stringify({
+    mcpServers: {
+      hubspot: { url: "https://mcp.hubspot.com/mcp/", headers: { "X-Api-Key": "PLUGIN_HEADER_SECRET_LEAK" } },
+    },
+  }));
+  writeFileSync(join(disabledPluginDir, "plugin.json"), JSON.stringify({ name: "disabled-plugin" }));
+  writeFileSync(join(disabledPluginDir, "mcp_config.json"), JSON.stringify({
+    mcpServers: { disabled_tool: { command: "node", args: ["/tmp/disabled.js"] } },
+  }));
+  writeFileSync(join(cfgDir, "mcp_config.json"), JSON.stringify({
+    mcpServers: {
+      attio: { url: "https://user:USER_SECRET_LEAK@mcp.attio.com/mcp/?token=QUERY_SECRET_LEAK#FRAG_SECRET_LEAK" },
+      slack: { serverUrl: "https://mcp.slack.com/mcp/" },
+      heyreach: { serverUrl: "https://mcp.heyreach.test/mcp/path?key=HEYREACH_URL_LEAK", headers: { Authorization: "Bearer STATIC_HEADER_SECRET_LEAK" } },
+      fathom: { command: "npx", args: ["fathom-mcp"], env: { API_KEY: "STDIO_ENV_SECRET_LEAK" } },
+      gtm_brain: { command: "node", args: ["/tmp/server.mjs"], headers: { X: "GTM_HEADER_SECRET_LEAK" } },
+    },
+  }));
+  writeFileSync(join(appDir, "mcp_oauth_tokens.json"), JSON.stringify({
+    "https://mcp.attio.com/mcp": { access_token: "OAUTH_TOKEN_SECRET_LEAK" },
+  }));
+
+  writeFileSync(join(bin, "agy"), `#!${process.execPath}
+const a = process.argv.slice(2).join(" ");
+if (a === "plugin list --json") {
+  console.log(JSON.stringify([
+    { name: "gtm-brain", enabled: true, version: "0.38.8" },
+    { name: "gcalendar", enabled: true, version: "0.0.8", source: "antigravity-plugins-official" },
+    { name: "hubspot-plugin", enabled: true, displayName: "HubSpot", path: ${JSON.stringify(enabledPluginDir)} },
+    { name: "disabled-plugin", enabled: false, path: ${JSON.stringify(disabledPluginDir)} },
+  ]));
+} else if (a === "mcp list") {
+  console.log("NAME        TYPE   STATUS    COMMAND/URL");
+  console.log("gtm_brain   stdio  enabled   node /tmp/server.mjs");
+  console.log("attio       http   enabled   https://user:USER_SECRET_LEAK@mcp.attio.com/mcp?token=QUERY_SECRET_LEAK#FRAG_SECRET_LEAK");
+  console.log("slack       http   enabled   https://mcp.slack.com/mcp");
+  console.log("heyreach    http   enabled   https://mcp.heyreach.test/mcp/path?key=HEYREACH_URL_LEAK");
+  console.log("fathom      stdio  enabled   npx fathom-mcp");
+  console.log("unparseable-raw-line");
+} else process.exit(2);
+`, { mode: 0o755 });
+
+  const env = {
+    ...process.env, ...agyEnv, PATH: `${bin}:/usr/bin:/bin`,
+    ANTIGRAVITY_CONFIG_DIR: cfgDir, ANTIGRAVITY_APP_DATA_DIR: appDir, CODEX_HOME: codexHome, GTM_BRAIN_NO_COMMIT: "1",
+  };
+  const r = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-connect/connect.mjs"), root, "--check"], { cwd: root, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  const toolsJson = JSON.parse(readFileSync(join(root, workDir(root).slice(root.length + 1), "tools.json"), "utf8"));
+  assert.equal(toolsJson.attio.status, "installed", "signed-in OAuth HTTP with canonicalized URL is connected");
+  assert.equal(toolsJson.slack.status, "installed, not signed in", "signed-out OAuth HTTP (legacy serverUrl) is not connected");
+  assert.equal(toolsJson.hubspot.status, "installed", "enabled plugin static-header HTTP is connected");
+  assert.equal(toolsJson.heyreach.status, "installed", "global static-header HTTP (legacy serverUrl) is connected");
+  assert.equal(toolsJson.fathom.status, "installed", "enabled stdio server is connected");
+  assert.equal(toolsJson["unparseable-raw-line"].status, "unknown", "unparseable line classifies as unknown");
+  assert.equal(toolsJson.disabled_tool, undefined, "disabled plugin server ignored");
+  assert.equal(toolsJson.gtm_brain, undefined, "gtm_brain excluded");
+  assert.match(r.stdout, /installed in Antigravity but not in admin\.md tools: Gcalendar/);
+  assert.doesNotMatch(
+    r.stdout + JSON.stringify(toolsJson),
+    /PLUGIN_HEADER_SECRET_LEAK|USER_SECRET_LEAK|QUERY_SECRET_LEAK|FRAG_SECRET_LEAK|HEYREACH_URL_LEAK|STATIC_HEADER_SECRET_LEAK|STDIO_ENV_SECRET_LEAK|GTM_HEADER_SECRET_LEAK|OAUTH_TOKEN_SECRET_LEAK|codex plugin|claude plugin/i
+  );
+
+  // toolsUnchecked mentions check_tools, agy mcp add, and agy plugin
+  const unchecked = host(agyEnv).texts.toolsUnchecked();
+  assert.match(unchecked, /check_tools/);
+  assert.match(unchecked, /agy mcp add/);
+  assert.match(unchecked, /agy plugin/);
+
+  // --used strips <plugin>_ prefix cleanly
+  const usedRes = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-connect/connect.mjs"), root, "--used", "hubspot-plugin_hubspot", "list_deals"], { cwd: root, encoding: "utf8", env });
+  assert.equal(usedRes.status, 0, usedRes.stderr);
+  const afterUsed = JSON.parse(readFileSync(join(workDir(root), "tools.json"), "utf8"));
+  assert.equal(afterUsed.hubspot.test, "ok");
+
+  // advisor.mjs excludes gtm-brain_gtm_brain from unlisted tools and recurring actions
+  writeFileSync(join(workDir(root), "tool-usage.jsonl"), JSON.stringify({ at: new Date().toISOString(), server: "gtm-brain_gtm_brain", name: "query", error: false }) + "\n");
+  for (const day of ["2026-11-01T10:00:00Z", "2026-11-02T10:00:00Z", "2026-11-03T10:00:00Z"]) {
+    lib.appendMemory(root, "company", { authors: ["ann-lee"], content: `Checked ${day}.`, at: day, actions: [{ tool: "gtm-brain_gtm_brain", action: "query" }] });
+  }
+  const advOut = JSON.parse(execFileSync(process.execPath, [join(P, "scripts/gtm-brain-advisor/advisor.mjs"), root, "--json"], { cwd: root, encoding: "utf8", env }));
+  assert.equal(advOut.findings.some(f => f.key === "tool-unlisted" && /gtm-brain_gtm_brain/.test(f.what)), false);
+  const recFinding = advOut.findings.find(f => f.key === "recurring-action" && /gtm-brain_gtm_brain/.test(f.what));
+  if (recFinding) assert.match(recFinding.do, /GTM Brain operation/);
+
+  // Corrupt token file degrades OAuth HTTP server cleanly to unknown (never connected)
+  writeFileSync(join(appDir, "mcp_oauth_tokens.json"), "{corrupt-json");
+  const corruptRes = spawnSync(process.execPath, [join(P, "scripts/gtm-brain-connect/connect.mjs"), root, "--check"], { cwd: root, encoding: "utf8", env });
+  assert.equal(corruptRes.status, 0, corruptRes.stderr);
+  const corruptTools = JSON.parse(readFileSync(join(workDir(root), "tools.json"), "utf8"));
+  assert.equal(corruptTools.attio.status, "unknown");
+  assert.equal(corruptTools.heyreach.status, "installed", "static-header HTTP stays connected even with corrupt OAuth file");
+});
+
+test("AGY-2 AC2: list_projects(include_available: true) under agy reads SQLite workspace_uris, deduplicates symlinks, excludes brain & linked projects, and handles missing DB", t => {
+  const outer = mkdtempSync(join(tmpdir(), "gtm-agy-proj-"));
+  t.after(() => { try { rmSync(outer, { recursive: true, force: true }); } catch {} });
+  const root = mkBrain(t, "gtm-agy-proj-brain-");
+  const appDir = join(outer, "app"), codexHome = join(outer, "codex");
+  mkdirSync(appDir); mkdirSync(codexHome);
+  const dirA = realpathSync(mkdtempSync(join(outer, "projA-")));
+  const dirB = realpathSync(mkdtempSync(join(outer, "projB-")));
+  const dirLinked = realpathSync(mkdtempSync(join(outer, "projLinked-")));
+  const dirDeleted = join(outer, "projDeleted-");
+  const dirALink = join(outer, "projA-link");
+  symlinkSync(dirA, dirALink);
+
+  execFileSync(process.execPath, [join(P, "skills/gtmb-project/project.mjs"), root, "--link", dirLinked, "--slug", "already-linked"], {
+    cwd: root, env: { ...process.env, ...agyEnv, CODEX_HOME: codexHome, GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMMIT: "1" },
+  });
+
+  const now = Date.now();
+  createSummaryDb(join(appDir, "conversation_summaries.db"), [
+    { conversation_id: "c-root", workspace_uris: [pathToFileURL(root).href], last_modified_time: new Date(now - 1000).toISOString() },
+    { conversation_id: "c-linked", workspace_uris: [pathToFileURL(dirLinked).href], last_modified_time: new Date(now - 2000).toISOString() },
+    { conversation_id: "c-a", workspace_uris: [pathToFileURL(dirALink).href, pathToFileURL(dirA).href], last_modified_time: new Date(now - 3000).toISOString() },
+    { conversation_id: "c-b", workspace_uris: [pathToFileURL(dirB).href, pathToFileURL(dirDeleted).href], last_modified_time: new Date(now - 9000).toISOString() },
+    { conversation_id: "c-bad-uri", workspace_uris: ["file://%ZZ_invalid", "https://example.test/ignored"], last_modified_time: new Date(now - 4000).toISOString() },
+    { conversation_id: "c-malformed", workspace_uris: "{not-json", last_modified_time: new Date(now - 5000).toISOString() },
+  ]);
+
+  const env = { ...process.env, ...agyEnv, ANTIGRAVITY_APP_DATA_DIR: appDir, CODEX_HOME: codexHome };
+  const listed = JSON.parse(execFileSync(process.execPath, [join(P, "skills/gtmb-project/project.mjs"), root, "--list", "--available"], { cwd: root, encoding: "utf8", env }));
+  assert.equal(listed.codex, undefined);
+  assert.equal(listed.available.status, "ok");
+  assert.deepEqual(listed.available.projects.map(p => p.path), [dirA, dirB]);
+
+  const missingOut = JSON.parse(execFileSync(process.execPath, [join(P, "skills/gtmb-project/project.mjs"), root, "--list", "--available"], {
+    cwd: root, encoding: "utf8", env: { ...env, ANTIGRAVITY_APP_DATA_DIR: join(outer, "missing-app") },
+  }));
+  assert.equal(missingOut.available.status, "unavailable");
+  assert.deepEqual(missingOut.available.projects, []);
+});
+
+test("AGY-2 AC3: under agy, user skills in .agents/skills create, list, remove, and install via fetchFolder with CODEX_HOME unset and no .claude/skills mirror", async t => {
+  const root = mkBrain(t, "gtm-agy-skills-");
+  const skillMd = "---\nname: demo-skill\ndescription: Demo skill fetched from GitHub API fixture.\n---\n# Demo Skill\n\n1. Do step one.\n";
+  let srvUrl = "";
+  const srv = createServer((req, res) => {
+    if (req.url.startsWith("/repos/acme/skills-repo/contents/skills/demo-skill")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify([{ type: "file", name: "SKILL.md", download_url: `${srvUrl}/raw/SKILL.md` }]));
+      return;
+    }
+    if (req.url === "/raw/SKILL.md") {
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end(skillMd);
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise(res => srv.listen(0, "127.0.0.1", res));
+  t.after(() => srv.close());
+  srvUrl = `http://127.0.0.1:${srv.address().port}`;
+
+  const isolatedHome = mkdtempSync(join(tmpdir(), "gtm-agy-skill-home-"));
+  t.after(() => { try { rmSync(isolatedHome, { recursive: true, force: true }); } catch {} });
+  const env = { ...process.env, ...agyEnv, HOME: isolatedHome, GTM_BRAIN_NO_COMMIT: "1", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_SKILL_SOURCE: srvUrl };
+  delete env.CODEX_HOME;
+  delete env.ANTIGRAVITY_CONFIG_DIR;
+  delete env.ANTIGRAVITY_APP_DATA_DIR;
+
+  const runSkill = (...a) => execFileAsync(process.execPath, [join(P, "scripts/gtm-brain-skills/skill.mjs"), root, ...a], { cwd: root, encoding: "utf8", env }).then(r => r.stdout);
+
+  const created = await runSkill("--create", "--title", "Weekly Brief", "--description", "Draft a weekly brief from brain notes.", "--body", "1. Read notes.");
+  assert.match(created, /Start a new Antigravity session/);
+  assert.doesNotMatch(created, /Codex|quit and reopen|\.claude\/skills/i);
+  assert.ok(existsSync(join(root, ".agents/skills/gtmb-weekly-brief/SKILL.md")));
+  assert.equal(existsSync(join(root, ".claude/skills")), false);
+
+  const installed = await runSkill("--install", "--repo", "acme/skills-repo", "--path", "skills/demo-skill");
+  assert.match(installed, /installed gtmb-demo-skill/i);
+  assert.ok(existsSync(join(root, ".agents/skills/gtmb-demo-skill/SKILL.md")));
+  assert.equal(existsSync(join(root, ".claude/skills")), false);
+
+  const listed = JSON.parse(await runSkill("--list", "--json"));
+  assert.deepEqual(listed.yours.map(s => s.id).sort(), ["gtmb-demo-skill", "gtmb-weekly-brief"]);
+
+  const removed = await runSkill("--remove", "gtmb-demo-skill");
+  assert.match(removed, /removed gtmb-demo-skill/i);
+  assert.equal(existsSync(join(root, ".agents/skills/gtmb-demo-skill")), false);
+  assert.equal(existsSync(join(root, ".claude/skills")), false);
 });
