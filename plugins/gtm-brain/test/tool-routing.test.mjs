@@ -195,6 +195,7 @@ test("AGY-2 AC4: agy --dry-run, call_mcp_tool/<plugin>_<server> normalization, p
   assert.equal(agyLines.length, skillCases.length);
   for (const line of agyLines) {
     assert.match(line, /agy -p '' --sandbox --mode auto --input-format stream-json --output-format stream-json/);
+    assert.ok(line.includes('mcp(eval-proxy_gtm_brain_eval/*)'));
     assert.match(line, /GTM_BRAIN_HOST=agy/);
     assert.match(line, /GTM_BRAIN_NO_WATCH=1/);
     assert.match(line, /\.agents\/plugins\/eval-proxy/);
@@ -225,6 +226,16 @@ test("AGY-2 AC4: agy --dry-run, call_mcp_tool/<plugin>_<server> normalization, p
   }));
   assert.equal(unproxiedAgy.isError, true);
   assert.match(unproxiedAgy.mcpError, /unproxied GTM Brain tools called/);
+
+  const started = name => JSON.stringify({ event: "step_update", step_update: {
+    step_type: "tool", state: "ACTIVE", tool_name: name, tool_info: { parameters: { object: "status" } },
+  } });
+  assert.equal(parseAgyStreamJson(started("mcp_eval-proxy_gtm_brain_eval_query")).toolUses[0].tool, "query");
+  assert.equal(parseAgyStreamJson(started("mcp_gtm-brain_gtm_brain_query")).isError, true);
+  const denied = parseAgyStreamJson(JSON.stringify({ event: "result", result: {
+    status: "SUCCESS", response: "", denied_actions: [{ action: "mcp", display_name: "Query" }],
+  } }));
+  assert.match(denied.error, /permission denial: Query/);
 
   // Parent workspace staging keeps brain and project clean
   const outer = mkdtempSync(join(tmpdir(), "gtm-agy-stage-"));

@@ -52,9 +52,9 @@ export function normalizeToolName(name, input = null) {
     if (typeof innerTool === "string" && innerTool.trim()) raw = innerTool.trim();
   }
   if (raw.startsWith("mcp__gtm_brain_eval__")) return raw.slice("mcp__gtm_brain_eval__".length);
-  const evalPrefix = raw.match(/^(?:mcp__)?(?:[a-z0-9-]+_)?gtm_brain_eval(?:__|_)([a-z0-9_]+)$/i);
+  const evalPrefix = raw.match(/^(?:mcp_{1,2})?(?:[a-z0-9-]+_)?gtm_brain_eval(?:__|_)([a-z0-9_]+)$/i);
   if (evalPrefix) return evalPrefix[1];
-  const gtmPrefix = raw.match(/^(?:mcp__)?(?:[a-z0-9-]+_)?gtm_brain(?:__|_)([a-z0-9_]+)$/i);
+  const gtmPrefix = raw.match(/^(?:mcp_{1,2})?(?:[a-z0-9-]+_)?gtm_brain(?:__|_)([a-z0-9_]+)$/i);
   if (gtmPrefix) return gtmPrefix[1];
   return raw;
 }
@@ -220,6 +220,7 @@ export function buildTurnCommand({ agent = "codex", cwd, out, model, proxyArgs, 
       "--mode", "auto",
       "--input-format", "stream-json",
       "--output-format", "stream-json",
+      "--settings", JSON.stringify({ permissions: { allow: ["mcp(eval-proxy_gtm_brain_eval/*)"] } }),
       ...(agyModel ? ["--model", agyModel] : []),
     ];
     return { cmd: "agy", args, mcpEnv, ...(skillsPluginDir ? { pluginDir: skillsPluginDir } : {}), ...(workspaceDir ? { workspaceDir } : {}) };
@@ -329,7 +330,7 @@ export function parseAgyStreamJson(raw) {
     const args = parseMaybeJson(rawArgs) || {};
     const nestedArgs = parseMaybeJson(args?.Arguments ?? args?.arguments);
     const serverName = String(parseMaybeJson(args?.ServerName ?? args?.serverName ?? nestedArgs?.ServerName) || "").trim();
-    if (/^(?:gtm[-_]brain_)?gtm_brain(?:__|_)/i.test(name) && !/gtm_brain_eval/i.test(name)) unproxiedTools.push(name);
+    if (/^(?:mcp_{1,2})?(?:gtm[-_]brain_)?gtm_brain(?:__|_)/i.test(name) && !/gtm_brain_eval/i.test(name)) unproxiedTools.push(name);
     if (name === "call_mcp_tool" && /^(?:gtm[-_]brain_)?gtm_brain$/i.test(serverName)) unproxiedTools.push(`${serverName}:${parseMaybeJson(args?.ToolName) || ""}`);
     toolUses.push({ rawName: name, tool: normalizeToolName(name, args), input: args });
   };
@@ -340,6 +341,9 @@ export function parseAgyStreamJson(raw) {
     const status = typeof r.status === "string" ? r.status.toUpperCase() : "";
     const failed = r.is_error === true || (status && status !== "SUCCESS") || Boolean(r.error);
     if (failed) error = String(r.error?.message || r.error || r.message || (status ? `Antigravity run ended with ${status}` : "Antigravity run failed"));
+    else if (r.denied_actions?.length && !r.response) {
+      error = "Antigravity could not answer after a permission denial: " + r.denied_actions.map(a => a.display_name || a.action).join(", ");
+    }
     else if (typeof r.response === "string") text = r.response;
     else if (typeof r.result === "string") text = r.result;
   };
@@ -362,6 +366,7 @@ export function parseAgyStreamJson(raw) {
       const su = ev.step_update || {};
       if (typeof su.conversation_id === "string" && su.conversation_id.trim()) sessionId = su.conversation_id.trim();
       if (su.step_type === "agent_response" && typeof su.text_delta === "string") deltaText += su.text_delta;
+      if (su.step_type === "tool" && su.state === "ACTIVE" && su.tool_name) recordTool(su.tool_name, su.tool_info?.parameters);
       if (Array.isArray(su.tool_calls)) for (const tc of su.tool_calls) recordTool(tc?.name, tc?.args);
       if (su.usage) stepUsage = addTokens(stepUsage, toTokens(su.usage));
       continue;
