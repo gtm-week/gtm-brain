@@ -4,7 +4,10 @@ process.env.GTM_BRAIN_TEST_LAYOUT = "3";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {page} from './helpers/dashboard-page.mjs';
-import {readFileSync} from 'node:fs';
+import {readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
 const memory=(id,content,context='market')=>({id,content,context,at:'2026-09-14T10:00:00Z',kind:'note',authors:['alex'],people:[],tools:[],tags:[],source:[],actions:[]});
 const context=(slug,memories=[])=>({slug,title:slug,label:slug,status:'active',summary:'Evidence about '+slug+'.',rule:'Knowledge about '+slug,now:'',whenLoaded:'',people:[],tools:[],related:[],names:[],memories,stored:memories.length,totalMemories:memories.length,loaded:true});
 const fixture=()=>({brain:'/tmp/Company & Team',generatedAt:'2026-09-14T10:00:00Z',contexts:[context('market',[memory('m_aaaaaa','Recent research')])],names:[],recent:[],loaded:['market'],questions:[],decisions:[],tools:[],activity:[],projects:[],admin:{company:'Test Co',owner:'alex',team:[{handle:'alex',name:'Alex Example'}],tools:[],body:'Company profile',dashboard:'on-demand'}});
@@ -275,6 +278,48 @@ test('Codex project opening selects its overview while plain links keep All comp
  assert.equal(page(D,{route:'#view=home&project=missing'}).run('view'),'home');
 });
 
+test('dashboard chat links follow the selected agent and preserve the project folder',()=>{
+ const D=fixture();D.projects=[{slug:'research',title:'Research',path:'/tmp/Research',contexts:['market'],loaded:['market'],pointer:true}];
+ const p=page(D,{route:'#view=home&project=research',saved:new Map([['gtm-brain-agent','claude']])});
+ const claude=new URL(p.run('chatDraft().href'));
+ assert.equal(claude.protocol,'claude-cli:');assert.equal(claude.searchParams.get('cwd'),'/tmp/Research');assert.match(claude.searchParams.get('q'),/GTM Brain/);
+ const chooser=p.node('#agent-picker');chooser.value='codex';p.listeners.change.forEach(fn=>fn({target:chooser}));
+ assert.equal(p.run('activeAgent'),'codex');
+});
+
+
+test('Open with Codex opens the selected project when the chat belongs to Claude',async()=>{
+ const D=fixture(),claudeId='abcdefab-cdef-abcd-efab-cdefabcdefab',codexId='12345678-1234-1234-1234-123456789abc';
+ D.host='claude';D.chat={id:claudeId,host:'claude'};
+ D.projects=[{slug:'research',title:'Research',path:'/tmp/Research & team',contexts:['market'],loaded:['market'],pointer:true}];
+ let chat={host:'claude',thread:claudeId};
+ const p=page(D,{
+  route:'#view=home&project=research',live:true,saved:new Map([['gtm-brain-agent','codex']]),
+  fetcher:async path=>({ok:true,json:async()=>path==='/chat'?chat:D}),
+ });
+ const a=p.node('#chat-test-link');
+ const fresh=p.run('chatDraft().href');
+ a.setAttribute('href',fresh);
+ const destination=async()=>{
+  await click(p,'a[href^="codex://threads/"]',a);
+  return new URL(a.getAttribute('href'));
+ };
+ const assertNewChat=async()=>{
+  const url=await destination();
+  assert.equal(url.pathname,'/new');
+  assert.equal(url.searchParams.get('path'),'/tmp/Research & team');
+  assert.equal(url.searchParams.get('prompt'),new URL(fresh).searchParams.get('prompt'));
+ };
+ await assertNewChat();
+ await p.run('refreshChat()');
+ await assertNewChat();
+ chat={host:'codex',thread:codexId};
+ await p.run('refreshChat()');
+ assert.equal((await destination()).pathname,'/'+codexId);
+ chat={host:'claude',thread:claudeId};
+ await p.run('refreshChat()');
+ await assertNewChat();
+});
 
 test('Back appears only inside a detail and returns to its parent directory',()=>{
  const p=page(fixture(),{route:'#view=home'});
@@ -398,4 +443,152 @@ test(`contexts show no in-use label and open the one with the newest note`,()=>{
  assert.doesNotMatch(p.node('#context-directory').innerHTML+p.node('#ch-pane').innerHTML,/In use/);
  assert.match(p.node('#ch-pane').innerHTML,/id="context-title"[^>]*>pricing/);
  assert.equal(p.run('D.loaded.join(",")'),'market');
+});
+
+test('AC2: host=claude defaults #agent-picker, emits claude-cli:// links with notice, overrides via sessionStorage, and refreshPage respects docDirty()',t=>{
+ const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
+ const outer=mkdtempSync(join(tmpdir(),'gtm-parity3-ac2-')),root=join(outer,'brain'),codexHome=join(outer,'codex');
+ mkdirSync(root);mkdirSync(codexHome);
+ t.after(()=>{try{rmSync(outer,{recursive:true,force:true})}catch{}});
+ const baseEnv={...process.env,PLUGIN_ROOT:P,GTM_BRAIN_NO_COMMIT:'1',GTM_BRAIN_NO_OPEN:'1',GTM_BRAIN_NO_COMPILE:'1',CODEX_HOME:codexHome};
+ execFileSync('git',['init','-q',root]);execFileSync('git',['-C',root,'config','commit.gpgsign','false']);
+ execFileSync('bash',[`${P}/scripts/gtm-brain-setup/setup.sh`,'--company','Host Co','--one-liner','Testing','--owner','Ann Lee <ann@example.test>'],{cwd:root,env:baseEnv,stdio:'ignore'});
+ const claudeId='abcdefab-cdef-abcd-efab-cdefabcdefab';
+ execFileSync(process.execPath,[`${P}/session/session.mjs`,root],{
+  env:{...baseEnv,GTM_BRAIN_HOST:'claude'},input:JSON.stringify({session_id:claudeId,cwd:root}),stdio:['pipe','ignore','pipe'],
+ });
+ execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...baseEnv,GTM_BRAIN_HOST:'claude'},stdio:'ignore'});
+ const claudeData=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+ assert.equal(claudeData.host,'claude');
+ execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...baseEnv,GTM_BRAIN_HOST:''},stdio:'ignore'});
+ const codexData=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+ assert.equal(codexData.host,'codex');
+ assert.equal(codexData.chat.host,'claude');
+ assert.equal(codexData.chat.id,claudeId);
+ assert.equal(page(codexData).run('chatNow'),null);
+
+ // Empty sessionStorage: D.host === "claude" -> claude, default -> codex
+ const pc=page(claudeData);
+ assert.equal(pc.run('activeAgent'),'claude');
+ assert.equal(pc.node('#agent-picker').value,'claude');
+ assert.equal(new URL(pc.run('chatDraft().href')).protocol,'claude-cli:');
+ assert.equal(new URL(pc.run('chatDraft().href')).searchParams.get('cwd'),claudeData.brain);
+ const notice=pc.node('#codex-notice');
+ pc.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='a[href^="claude-cli:"]'?{href:'claude-cli://open?q=hi&cwd=x'}:null}}));
+ assert.equal(notice.hidden,false);assert.match(notice.textContent,/Opening Claude Code/);
+ assert.equal(page(codexData).run('activeAgent'),'codex');
+ assert.equal(new URL(page(codexData).run('chatDraft().href')).protocol,'codex:');
+
+ // Stored sessionStorage overrides host default in both directions
+ assert.equal(page(claudeData,{saved:new Map([['gtm-brain-agent','codex']])}).run('activeAgent'),'codex');
+ assert.equal(page(codexData,{saved:new Map([['gtm-brain-agent','claude']])}).run('activeAgent'),'claude');
+
+ // #agent-picker change uses refreshPage() when clean and defers when docDirty() is true
+ const chooser=pc.node('#agent-picker');chooser.value='codex';
+ pc.listeners.change.forEach(fn=>fn({target:chooser}));
+ assert.equal(pc.reloads,1);assert.equal(pc.saved.get('gtm-brain-agent'),'codex');
+ assert.ok(pc.saved.has('gtm-refresh:'+claudeData.brain),'refreshPage saved state before reload');
+
+ const dirtyPage=page(claudeData);
+ dirtyPage.run('docState={editable:true,text:"unsaved draft",body:"original",sent:null,saving:false}');
+ const dirtyChooser=dirtyPage.node('#agent-picker');dirtyChooser.value='codex';
+ dirtyPage.listeners.change.forEach(fn=>fn({target:dirtyChooser}));
+ assert.equal(dirtyPage.reloads,0,'dirty document must not reload');
+ assert.equal(dirtyPage.run('docPendingRefresh'),true);
+});
+
+test('AC3: claude:<id> sources render copyable claude --resume with textarea fallback; non-Codex compile threads never scan ~/.codex',async t=>{
+ const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
+ const outer=mkdtempSync(join(tmpdir(),'gtm-parity3-ac3-')),root=join(outer,'brain'),codexHome=join(outer,'codex');
+ mkdirSync(root);mkdirSync(codexHome);
+ t.after(()=>{try{rmSync(outer,{recursive:true,force:true})}catch{}});
+ // Plant entries in CODEX_HOME that would only appear if render.mjs scanned ~/.codex for Claude compile threads.
+ writeFileSync(join(codexHome,'session_index.jsonl'),[
+  JSON.stringify({id:'01a0-codex-src',thread_name:'Codex source chat',updated_at:'2026-10-01T00:00:00Z'}),
+  JSON.stringify({id:'claude-compile-99',thread_name:'LEAK_IF_SCANNED',updated_at:'2026-10-01T00:00:00Z'}),
+ ].join('\n')+'\n');
+ const env={...process.env,PLUGIN_ROOT:P,GTM_BRAIN_NO_COMMIT:'1',GTM_BRAIN_NO_OPEN:'1',GTM_BRAIN_NO_COMPILE:'1',CODEX_HOME:codexHome};
+ execFileSync('git',['init','-q',root]);execFileSync('git',['-C',root,'config','commit.gpgsign','false']);
+ execFileSync('bash',[`${P}/scripts/gtm-brain-setup/setup.sh`,'--company','Thread Co','--one-liner','Testing','--owner','Ann Lee <ann@example.test>'],{cwd:root,env,stdio:'ignore'});
+ const lib=await import(`${P}/lib/brain.mjs`);
+ lib.appendMemory(root,'company',{authors:['ann-lee'],content:'Mixed source note.',source:[{kind:'claude',ref:'sess_abc-1'},{kind:'codex',ref:'01a0-codex-src'}]});
+ writeFileSync(join(root,'work/compile.json'),JSON.stringify({state:'done',at:'2026-10-01T00:00:00Z',contexts:'company',thread:'claude-compile-99'}));
+ execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...env,GTM_BRAIN_HOST:'claude'},stdio:'ignore'});
+ const D=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+ assert.equal(D.threads['01a0-codex-src'].url,'codex://threads/01a0-codex-src');
+ assert.equal(D.threads['claude-compile-99'],undefined,'Claude compile thread never scans ~/.codex');
+
+ // Also under default Codex host, prefixed non-Codex compile threads (claude:, claude --resume, agy:) are skipped
+ for(const nonCodex of ['claude:sess-x','claude --resume sess-y','agy:task-z']){
+  writeFileSync(join(root,'work/compile.json'),JSON.stringify({state:'done',at:'2026-10-01T00:00:00Z',contexts:'company',thread:nonCodex}));
+  execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env:{...env,GTM_BRAIN_HOST:''},stdio:'ignore'});
+  const check=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+  assert.equal(check.threads[nonCodex],undefined,`${nonCodex} must not resolve as Codex thread`);
+ }
+
+ const p=page(D);
+ const claudeSrcHtml=p.run('sourcesHtml([{kind:"claude",ref:"sess_abc-1"}])');
+ assert.match(claudeSrcHtml,/data-thread-copy="claude --resume sess_abc-1"/);
+ assert.doesNotMatch(claudeSrcHtml,/codex:\/\/threads\//);
+ assert.doesNotMatch(p.run('sourcesHtml([{kind:"claude",ref:"bad/../id"}])'),/claude --resume|data-thread-copy|codex:\/\/threads\//);
+ assert.match(p.run('threadHtml("claude --resume sess_abc-1")'),/data-thread-copy="claude --resume sess_abc-1"/);
+ assert.match(p.run('sourcesHtml([{kind:"codex",ref:"01a0-codex-src"}])'),/codex:\/\/threads\/01a0-codex-src/);
+
+ // Clipboard fallback renders <textarea readonly> when clipboard API is unavailable, and non-Codex text when available
+ const status={textContent:'',innerHTML:'',querySelector:()=>null};
+ const btn={dataset:{threadCopy:'claude --resume sess_abc-1'},nextElementSibling:status};
+ await Promise.all(p.listeners.click.map(fn=>fn({target:{closest:sel=>sel==='[data-thread-copy]'?btn:null}})));
+ assert.match(status.innerHTML,/<textarea readonly[^>]*>claude --resume sess_abc-1<\/textarea>/);
+ assert.doesNotMatch(status.innerHTML,/Codex/);
+
+ p.ui.navigator={clipboard:{writeText:async()=>{}}};
+ const okStatus={textContent:'',innerHTML:''};
+ await Promise.all(p.listeners.click.map(fn=>fn({target:{closest:sel=>sel==='[data-thread-copy]'?{dataset:{threadCopy:'claude --resume sess_abc-1'},nextElementSibling:okStatus}:null}})));
+ assert.match(okStatus.textContent,/Copied/);assert.doesNotMatch(okStatus.textContent,/Codex/);
+});
+
+test('AC4: claude-cli://open links encode special chars accurately and clamp decoded q past 5,000 chars',()=>{
+ const p=page(fixture(),{saved:new Map([['gtm-brain-agent','claude']])});
+ const special='Deal & margin #1\n"Quote" \'single\' Łódź 🚀';
+ const u=new URL(p.run('agentLink('+JSON.stringify(special)+', "/tmp/a&b #1")'));
+ assert.equal(u.protocol,'claude-cli:');
+ assert.equal(u.searchParams.get('q'),special);
+ assert.equal(u.searchParams.get('cwd'),'/tmp/a&b #1');
+ const longPrompt='a'.repeat(4956)+'🚀'+'b'.repeat(200);
+ const longUrl=new URL(p.run('agentLink('+JSON.stringify(longPrompt)+')'));
+ const decoded=longUrl.searchParams.get('q');
+ assert.ok(decoded.length<=5000,`expected <= 5000 chars, got ${decoded.length}`);
+ assert.match(decoded,/Shortened for Claude Desktop/);
+});
+
+test('AC5: activeAgent === "claude" leaves zero Codex action labels across template, dashboard-pillars, and single codex://threads/new in AGENTS',t=>{
+ const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
+ const tpl=readFileSync(join(P,'scripts/gtm-brain-render/home.template.html'),'utf8');
+ const newHits=tpl.split('\n').filter(l=>l.includes('codex://threads/new'));
+ assert.equal(newHits.length,1,'codex://threads/new appears only in AGENTS');
+ assert.match(newHits[0],/hostId:"codex"/);
+
+ const outer=mkdtempSync(join(tmpdir(),'gtm-parity3-ac5-')),root=join(outer,'brain');
+ mkdirSync(root);
+ t.after(()=>{try{rmSync(outer,{recursive:true,force:true})}catch{}});
+ const env={...process.env,PLUGIN_ROOT:P,GTM_BRAIN_NO_COMMIT:'1',GTM_BRAIN_NO_OPEN:'1',GTM_BRAIN_NO_COMPILE:'1',GTM_BRAIN_HOST:'claude'};
+ execFileSync('git',['init','-q',root]);execFileSync('git',['-C',root,'config','commit.gpgsign','false']);
+ execFileSync('bash',[`${P}/scripts/gtm-brain-setup/setup.sh`,'--company','Pillar Co','--one-liner','Testing','--owner','Ann Lee <ann@example.test>','--tools','Attio'],{cwd:root,env,stdio:'ignore'});
+ execFileSync(process.execPath,[`${P}/scripts/gtm-brain-render/render.mjs`,root],{env,stdio:'ignore'});
+ const D=JSON.parse(readFileSync(join(root,'work/home/data.json'),'utf8'));
+ assert.doesNotMatch(JSON.stringify(D.pillars.configuration.documents),/Codex/);
+
+ // Populate conditions that exercise all Overview/Config/Workflow/Entity/RefreshStatus labels under claude
+ D.proposal={lines:2,diff:['- old','+ new']};
+ D.interaction={name:'sync_crm',title:'Sync CRM',operation:'Sync CRM'};
+ D.tools=[{tool:'Attio',status:'installed',test:'fail',note:'auth expired'}];
+ D.plugin={installed:'0.38.4',latest:'0.38.5',status:'newer'};
+ D.questions=[{id:'m_q1',at:'2026-10-01T10:00:00Z',kind:'question',context:'company',content:'Open question?',people:[],authors:['ann-lee'],tags:['brain-question'],source:[],tools:[],actions:[]}];
+ D.pillars.summary_error={what:'Compile failed',at:'2026-10-01T10:00:00Z',todo:''};
+ D.pillars.workflows.files=[{slug:'wf1',title:'Outbound',path:'workflows/outbound.md',ok:true,status:'paused',trigger:'every Monday',runs:[{id:'r1',started:'2026-10-01',paused:true,steps:[{n:1,title:'Step 1',status:'pending'}]}],problems:[]}];
+ const p=page(D);
+ p.run('renderConfig();renderInbox();renderWorkflowsTab();renderSkills();refreshStatus({status:"failed"});if(D.names[0])entSelect(D.names[0].id);');
+ for(const sel of ['#ov-inbox','#ov-foundations','#cfg-docs','#cfg-about','#cfg-rules','#cfg-schema','#pw-how','#pw-files','#pw-skills','#admin-skills','#ent-detail','#freshness','#settings-preferences','#workspace-folders','#admin-tools','#cfg-sub','#wf-sub','#skills-sub','#chat-instruction']){
+  assert.doesNotMatch(p.node(sel).innerHTML+p.node(sel).textContent,/\bCodex\b/,`${sel} must not contain Codex when activeAgent === "claude"`);
+ }
 });

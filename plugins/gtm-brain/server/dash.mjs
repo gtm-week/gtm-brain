@@ -187,7 +187,12 @@ function serve() {
     if (req.method === "POST" && url.pathname === "/memory-edit") return memoryEdit(req, res, host);
     // GET /chat: the newest chat of this brain on this computer, so a prepared message lands in the chat the person
     // already has open (a new chat would replace the pane the dashboard is shown in). A read; no chat is the answer null.
-    if (req.method === "GET" && url.pathname === "/chat") { let thread = null; try { thread = hostAdapter().currentChat?.(root) || null; } catch {} return json(res, 200, { thread }); }
+    if (req.method === "GET" && url.pathname === "/chat") {
+      const activeHost = hostAdapter();
+      let thread = null;
+      try { thread = activeHost.currentChat?.(root) || null; } catch {}
+      return json(res, 200, { host: activeHost.id, thread });
+    }
     if (req.method === "GET" && url.pathname === "/search") return searchNotes(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { ok: false, note: "GET only" });
     if (url.pathname === '/file') {
@@ -252,7 +257,7 @@ function serve() {
           'content-disposition': `${mime ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(path.split('/').pop()).replace(/'/g, '%27')}` });
         if (req.method === 'HEAD') { closeSync(fd); fd = undefined; res.end(); }
         else { const stream = createReadStream(path, { fd, autoClose: true }); fd = undefined; stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res); }
-      } catch { if (fd !== undefined) closeSync(fd); return json(res, 404, { ok: false, note: 'Attachment unavailable. Locate the file or repair its project connection in Codex.' }); }
+      } catch { if (fd !== undefined) closeSync(fd); return json(res, 404, { ok: false, note: 'Attachment unavailable. Locate the file or repair its project connection.' }); }
       return;
     }
     let file = normalize(url.pathname === "/" ? "/index.html" : url.pathname).replace(/^(\.\.[/\\])+/, "");
