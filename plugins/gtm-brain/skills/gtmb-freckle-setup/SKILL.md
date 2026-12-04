@@ -32,13 +32,14 @@ this chat uses:
    host asks the person to approve the command):
 
    ```
+   # Codex
    codex mcp add freckle --url https://next-api.freckle.io/mcp/full
+   # Claude Code
+   claude mcp add --transport http freckle https://next-api.freckle.io/mcp/full
    ```
 
-   In Claude Code: `claude mcp add --transport http freckle https://next-api.freckle.io/mcp/full`.
-
-   The sign-in is the person's: in Codex they run `codex mcp login freckle` in a terminal, in
-   Claude Code they open `/mcp` and pick freckle; they sign in to Freckle in the browser and
+   The sign-in is the person's: in Codex they run `codex mcp login freckle` in a terminal; in
+   Claude Code they run `claude mcp login freckle` or open `/mcp` and pick freckle. They sign in to Freckle in the browser and
    choose the Workspace. Wait for their reply. Never run the login yourself. If the add fails or
    is not approved, show the commands for the person to run and stop. Hosts list tools when a
    chat starts: after the sign-in, the person opens a new chat in this folder and says "Set up

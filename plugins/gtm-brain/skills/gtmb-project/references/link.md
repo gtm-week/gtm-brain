@@ -28,9 +28,9 @@ Read [question handling](../../gtmb-start/references/questions.md) before asking
    accidentally attaching or overwriting an existing folder.
    If validation fails, preserve the folder and report the concrete conflict before retrying
    with corrected input. Never write the pointer or registry by hand.
-5. **Open and finish.** Follow [opening the linked project](open.md): on macOS, run the
+5. **Open and finish.** Follow [opening the linked project](open.md): on Codex (macOS), run the
    supported `codex app` launcher for the selected folder through the shell with normal
-   permissions. Complete that step instead of handing the command to the person. Always
+   permissions (on Claude Code, give `cd <quoted-path> && claude` or `claude-cli://open?q=&cwd=<encoded-path>`). Complete that step instead of handing the command to the person. Always
    include the exact manual fallback when visibility is unverified. Say which project and
    brain were connected and which contexts are open. Do not submit a prompt or start work
    in another task.

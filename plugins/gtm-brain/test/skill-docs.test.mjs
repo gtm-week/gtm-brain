@@ -119,3 +119,33 @@ test("the contributor template passes the same rules once copied into skills/, a
     assert.ok(existsSync(full), `README names ${path}`);
   }
 });
+
+const walkSkillMd = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+  const full = join(dir, e.name);
+  return e.isDirectory() ? walkSkillMd(full) : e.name.endsWith(".md") ? [full] : [];
+});
+
+test("skill documents pair every Codex-specific token with Claude Code and avoid generic Codex wording", () => {
+  const hostSpecific = /request_user_input|open_in_codex|Codex pane|codex:\/\/|codex mcp |codex plugin |CODEX_HOME|quit and reopen/;
+  const anyCodexWord = /\bcodex\b/i;
+  const mdFiles = walkSkillMd(join(P, "skills"));
+  assert.ok(mdFiles.length >= skillDirs.length, "found skill markdown files");
+
+  const missingPair = [];
+  const genericHits = [];
+  for (const file of mdFiles) {
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const forward = lines.slice(i, i + 3).join("\n");
+      if (hostSpecific.test(lines[i]) && !forward.includes("Claude Code")) {
+        missingPair.push(`${rel(file)}:${i + 1}: ${lines[i].trim()}`);
+      }
+      const window = lines.slice(Math.max(0, i - 2), i + 3).join("\n");
+      if (anyCodexWord.test(lines[i]) && !/Claude Code|Claude Desktop/.test(window)) {
+        genericHits.push(`${rel(file)}:${i + 1}: ${lines[i].trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(missingPair, [], "Codex-specific lines missing Claude Code on that line or within 2 lines after");
+  assert.deepEqual(genericHits, [], "un-paired generic Codex mentions in skill docs");
+});

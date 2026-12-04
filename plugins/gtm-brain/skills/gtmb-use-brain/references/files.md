@@ -9,7 +9,7 @@ Keep authored brain content in English. Preserve names, source quotes and the ex
 
 ## Step 1: the file
 
-A path in the message is the file. A dropped image reaches Codex as pixels with no path, and
+A path in the message is the file. A dropped image reaches the assistant as pixels with no path, and
 "here is the deck" with nothing attached reaches it as words: in both cases ask once
 (free text) for the file's location, saying that dragging the file from Finder
 into the chat pastes its path. Do not search the disk for it.
@@ -91,5 +91,5 @@ old one in every chat. "Where is this set" is answered with the person's or comp
 dashboard and how to change it, in one line.
 Resolve relative paths against the recorded brain or linked project, never this chat's cwd.
 Retire with a new memory that supersedes the current attachment in its context.
-Never delete the source file. Missing files are repaired through Codex. The dashboard is a
+Never delete the source file. Missing files are repaired through the assistant. The dashboard is a
 read-only view of these fields, with previews, file links and collapsed attachment history.

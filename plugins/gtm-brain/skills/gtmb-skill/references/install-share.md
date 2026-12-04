@@ -20,8 +20,8 @@ error say so and stop, do not retry with another method. The installed skill is 
 
 ## Turning a skill off
 
-A skill that stays in the brain but should not be listed in this person's chats: an entry in
-`~/.codex/config.toml`:
+A skill that stays in the brain but should not be listed in this person's chats: on Codex, add an entry in
+`~/.codex/config.toml` (on Claude Code, deny `Skill(gtm-brain-<name>)` in `.claude/settings.local.json`):
 
     [[skills.config]]
     path = "<brain>/.agents/skills/gtm-brain-<name>"

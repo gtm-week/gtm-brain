@@ -3,7 +3,7 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-> For humans: choosing the context. "load pipeline" and Codex reads what is going on there and
+> For humans: choosing the context. "load pipeline" and the assistant reads what is going on there and
 > how to behave. Several at once is fine. "clear contexts" starts over.
 
 Call the GTM Brain tool `load_context`: `brain` is this workspace folder, `contexts` the slugs,

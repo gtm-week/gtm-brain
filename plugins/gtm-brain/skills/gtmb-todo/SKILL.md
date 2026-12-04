@@ -56,8 +56,8 @@ one-off actions; verify those against current effective memories before proposin
 
 ## Step 3: walk through
 
-Show the list once, then take the items one by one. Use the question tool
-(`request_user_input`) when available, with the options that fit the item: answer it (then
+Show the list once, then take the items one by one. Use `ask_person` or the host question tool
+(`request_user_input` on Codex, `AskUserQuestion` on Claude Code) when available, with the options that fit the item: answer it (then
 `remember` with `retracts` the question), done (a note that says what was done), drop
 (`remember` that retracts it with the reason), later (leave it). Never invent an answer.
 After the last item, one line: what is left.

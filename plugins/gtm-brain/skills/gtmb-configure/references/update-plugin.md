@@ -3,7 +3,7 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-The person stays in the Codex app. Run the update for them; do not ask them to open a
+The person stays in the assistant app. Run the update for them; do not ask them to open a
 terminal or paste commands. This works without a company brain in the current folder.
 
 ## Refresh an existing brain
@@ -24,7 +24,7 @@ During unfinished onboarding, save its accepted choices and next action before u
 
 Call the GTM Brain tool `update_plugin` with `mode: check` for a status request, or
 `mode: update` when the person asks to update. An update request already authorizes the
-update; do not ask again. Let Codex handle any execution permissions it requires.
+update; do not ask again. Let the host app handle any execution permissions it requires.
 
 The tool checks the configured `gtm-brain` marketplace and installed plugin. For a Git source,
 it refreshes that marketplace, checks that the candidate connector starts and lists its tools,
@@ -44,18 +44,21 @@ The version alone also cannot prove whether a refresh changed files.
 
 ## Missing tools or an interrupted update
 
-Do not diagnose every missing connector as a restart problem. Through Codex's shell tool,
-inspect `codex plugin marketplace list --json` and
-`codex plugin list --marketplace gtm-brain --json`. Reuse the configured source and branch.
+Do not diagnose every missing connector as a restart problem. Through the shell tool,
+on Codex inspect `codex plugin marketplace list --json` and
+`codex plugin list --marketplace gtm-brain --json`; on Claude Code inspect
+`claude plugin marketplace list --json` and `claude plugin list --json`. Reuse the configured source and branch.
 
-- If the installed version's files exist, run its `update.mjs --check`. The cache is
-  `$CODEX_HOME/plugins/cache/gtm-brain/gtm-brain/<installed version>` (`~/.codex` when CODEX_HOME is
-  unset). Use the version returned by Codex, not the highest directory name. A successful
-  check plus missing chat tools calls for an app restart; it does not call for reinstalling.
+- If the installed version's files exist, on Codex run its `update.mjs --check` in
+  `$CODEX_HOME/plugins/cache/gtm-brain/gtm-brain/<installed version>` (`~/.codex` when `CODEX_HOME` is
+  unset; on Claude Code run `update-claude.mjs --check` from `installPath` in `claude plugin list --json`).
+  Use the version returned by the host, not the highest directory name. A successful
+  check plus missing chat tools calls for an app restart (or `/reload-plugins` on Claude Code); it does not call for reinstalling.
 - If files are missing or the check fails, carry out the requested update. If `update_plugin`
-  cannot run, refresh the configured Git marketplace with
-  `codex plugin marketplace upgrade gtm-brain` (skip for a local source). Its reported `root`
-  contains `plugins/gtm-brain/scripts/gtm-brain-update-plugin/update.mjs`; run that script with
+  cannot run, refresh the configured Git marketplace: on Codex with
+  `codex plugin marketplace upgrade gtm-brain` (on Claude Code, `claude plugin marketplace update gtm-brain`; skip for a local source).
+  Its reported `root` (or `installLocation` on Claude Code) contains
+  `plugins/gtm-brain/scripts/gtm-brain-update-plugin/update.mjs` (`update-claude.mjs` on Claude Code); run that script with
   `--update` so the same candidate and installed checks apply.
 - The configured release must contain that updater. If it is missing, report the incomplete
   source and stop before installation. Missing source configuration needs the installation flow.
@@ -67,7 +70,7 @@ cannot restore missing files. If a retry fails, report its stage instead of loop
 ## Finish in the app
 
 Report the before and after versions and whether the source was Git or a local checkout.
-After successful verification, give at most two numbered actions: quit and reopen Codex; then open the prepared chat in the same folder and press Send. For unfinished onboarding use the saved progress and resume link from [continuation](../../gtmb-start/references/continuation.md). Do not ask them to type a continuation command or give a second checklist unless the link fails. A version change can remove the old cache
+After successful verification, give at most two numbered actions: on Codex, quit and reopen Codex; then open the prepared chat in the same folder and press Send (on Claude Code, run `/reload-plugins` or start a new session in the same folder). For unfinished onboarding use the saved progress and resume link from [continuation](../../gtmb-start/references/continuation.md). Do not ask them to type a continuation command or give a second checklist unless the link fails. A version change can remove the old cache
 folder while the running app still holds its registration. The standalone connector check
 proves the installation can start; it does not reload this chat's tools. A new chat alone
 is not a reliable activation step. Continue the existing work after restart without setup.
@@ -83,5 +86,5 @@ for review instead of silently replacing them.
 
 On failure, report the failed stage and stop. An installation failure after a successful
 marketplace refresh is a partial update, not success. Do not remove the plugin, change its
-source, or reset a checkout as a repair. Missing Codex or missing marketplace configuration
+source, or reset a checkout as a repair. Missing host CLI or missing marketplace configuration
 needs the installation flow; never guess a repository or branch.

@@ -63,6 +63,7 @@ Node 22.16+ or 24+ and git. Runtime code has no npm dependencies, so there is no
 ```bash
 node --test 'plugins/gtm-brain/test/*.test.mjs'              # the suite (quote the glob in zsh)
 node --test plugins/gtm-brain/test/brain.test.mjs            # one file
+node plugins/gtm-brain/test/live/tool-routing.mjs skills --agent claude [--dry-run]   # opt-in skill routing on Claude Code
 node scripts/sync-derived.mjs --check                        # derived text and schema in sync
 npm ci --prefix frontend/dashboard                           # only when touching the dashboard frontend
 npm run build --prefix frontend/dashboard                    # writes plugins/gtm-brain/scripts/gtm-brain-render/ui/

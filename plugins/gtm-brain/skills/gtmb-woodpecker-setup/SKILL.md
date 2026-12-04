@@ -33,13 +33,14 @@ this chat uses:
    command):
 
    ```
+   # Codex
    codex mcp add woodpecker --url https://api.woodpecker.co/mcp/v1
+   # Claude Code
+   claude mcp add --transport http woodpecker https://api.woodpecker.co/mcp/v1
    ```
 
-   In Claude Code: `claude mcp add --transport http woodpecker https://api.woodpecker.co/mcp/v1`.
-
-   The sign-in is the person's: they run `codex mcp login woodpecker` (in Claude Code,
-   `claude mcp login woodpecker`) in a terminal and sign in to Woodpecker in the browser. Saving
+   The sign-in is the person's: on Codex they run `codex mcp login woodpecker` (in Claude Code,
+   `claude mcp login woodpecker` or `/mcp`) in a terminal and sign in to Woodpecker in the browser. Saving
    the server alone gives no access. Wait for their reply. Never run the login yourself. If the
    add fails or is not approved, show the commands for the person to run and stop. After the
    sign-in, the person opens a new chat in this folder and says "Set up Woodpecker for me" again.

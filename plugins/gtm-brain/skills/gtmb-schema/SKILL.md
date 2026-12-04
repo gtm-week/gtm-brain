@@ -15,7 +15,7 @@ allowed-tools: [Bash, Read]
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 > For humans: SCHEMA.md says what the brain keeps about each person, company and product, and
-> how they relate. Codex fills the fields from your notes, with citations, and asks about the
+> how they relate. The assistant fills the fields from your notes, with citations, and asks about the
 > required ones nobody has said. This shows it and changes it in your words.
 
 ## Step 1: read

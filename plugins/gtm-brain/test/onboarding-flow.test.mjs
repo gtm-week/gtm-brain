@@ -574,7 +574,7 @@ test('each closing step is one question in one form, recommended choice first, L
   assert.match(readFileSync(join(P, '../../docs/ONBOARDING.md'), 'utf8'), /proposes up to three additions, only ones backed by what\s+it saw during setup/);
   assert.match(schema, /\[gtmb-schema\]\(\.\.\/\.\.\/gtmb-schema\/SKILL\.md\), Add, then Keep it\)/);
   assert.match(schema, /"Looks right" or "Later": change nothing/);
-  assert.match(rules, /"Is there something Codex should always ask before saving, or never\s+save\?"/);
+  assert.match(rules, /"Is there something the assistant should always ask before saving, or never\s+save\?"/);
   assert.match(rules, /Choices: "The defaults are fine" \(recommended\), "Later"/);
   assert.match(rules, /\[gtmb-rules\]\(\.\.\/\.\.\/gtmb-rules\/SKILL\.md\), Add, then Keep it\)/);
   assert.match(documents, /"Voice and ICP now" \(recommended\), "All five, one at a time", "Just the voice", "Later"/);

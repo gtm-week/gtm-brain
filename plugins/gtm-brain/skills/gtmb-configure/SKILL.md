@@ -45,7 +45,7 @@ there? From then on every note goes there too." with "Yes, create and push" firs
 different name" second (then ask the name as free text), "No, keep it local" last. On a yes,
 call `share_brain` (with `name` when they gave one) and repeat its one-line answer: the URL,
 that it is private, and that teammates run `gh auth login` once, clone it and open the folder
-in Codex. When the tool answers that gh is missing or signed out, pass its instruction on in
+in the assistant. When the tool answers that gh is missing or signed out, pass its instruction on in
 one line (`gh auth login`, then `gh auth setup-git`, in a terminal; the GitHub connector in
-Codex does not sign git in) and stop; do not run those commands. A brain that already has a
+the assistant does not sign git in) and stop; do not run those commands. A brain that already has a
 remote is pushed, and the answer says where; no question needed for that.

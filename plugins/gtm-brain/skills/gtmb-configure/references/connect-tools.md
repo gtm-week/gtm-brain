@@ -24,9 +24,9 @@ Call the GTM Brain tool `check_tools` with `brain` = this workspace folder. No s
 
 Show the list as returned: per tool, installed / available not installed / no official plugin /
 not available (disabled by the workspace admin). The match is against the live catalog, not a
-list kept in the plugin: a plugin that appears in Codex next week is found by its name. When the
+list kept in the plugin: a plugin that appears in Codex or Claude Code next week is found by its name. When the
 tool says *also matches*, the first match was taken; ask only if the person's tool is plainly
-the other one. When a tool says *no official plugin*, that is the catalog as Codex cached it
+the other one. When a tool says *no official plugin*, that is the catalog as the host cached it (Codex cache or Claude Code plugin list)
 (the line "catalog as of" says when); it is not a list of ours.
 
 ## Step 1a: suggested before anyone named them
@@ -67,8 +67,8 @@ no entry and stays listed only.
 
 ## Step 2: choose once, install the selected tools
 
-An explicit "connect Gmail and Google Calendar" request in Codex authorizes installing those named tools. Do not ask for another yes per tool.
-If no selection exists, offer an available structured choice control in Codex. For a single-select chat control, offer "Email and calendar", "Email only",
+An explicit "connect Gmail and Google Calendar" request authorizes installing those named tools. Do not ask for another yes per tool.
+If no selection exists, offer an available structured choice control. For a single-select chat control, offer "Email and calendar", "Email only",
 and "Skip both"; then the CRM as its
 own question: "HubSpot (the course gives it to you)", "Attio", "Another CRM or none yet".
 
@@ -82,7 +82,7 @@ can auto-collapse to "Answer question" after 30 seconds even while the agent wai
 Follow the shared question handling
 reference, and accept a short chat answer if the person reports a collapsed panel.
 
-For `request_user_input_async`, `{"accepted":true}` only acknowledges the question.
+For Codex `request_user_input_async`, `{"accepted":true}` only acknowledges the question (on Claude Code, `AskUserQuestion` blocks until answered).
 Keep the turn alive: pause dependent work and call an interruptible wait such as
 `clock.sleep` with `duration_ms: 30000`, repeating until the submitted answer arrives
 as a user message. Do not send a final response, even an empty one; turn completion
@@ -95,19 +95,14 @@ During onboarding, save the submitted choices before installing, using [continua
 
 Run each selected missing tool's install as a separate command:
 
-On Codex:
-
 ```
+# Codex (id can be an app-... one)
 codex plugin add <id>@<marketplace>
-```
-
-On Claude Code:
-
-```
+# Claude Code
 claude plugin install <id>@<marketplace>
 ```
 
-exactly as the tool's *install:* line says (on Codex the id can be an `app-...` one).
+exactly as the tool's *install:* line says.
 
 This may need permission (network); let the host ask. Then tell the person: *"Sign in to HubSpot
 when prompted; that happens in the app on first use."* (or run `claude mcp login <name>` / `/mcp` on Claude Code). Do not try to sign in yourself.
@@ -158,10 +153,10 @@ This line is also shown at the start of every session.
 
 - Install only tools explicitly requested or submitted in a selection. Unchecked tools
   named in the submitted skip list are declined; an unsent checklist is not an answer.
-- The selection does not grant Codex permissions or account access. Use native approval
+- The selection does not grant host permissions or account access. Use native approval
   prompts for commands that require them, and let the person complete account sign-in.
   Never change security settings or automatically accept trust or sign-in dialogs.
 - Never remove or disable plugins.
 - Read-only. The read test never writes to a tool.
 - Credentials are personal; `work/tools.json` is local and ignored by git. A teammate runs
-  `connect` in their own Codex.
+  `connect` in their own session.

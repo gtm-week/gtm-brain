@@ -43,7 +43,7 @@ keep one question pending until it is answered or cancelled. No Plan-mode switch
 
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
-> For humans: you created a project folder in Codex and installed GTM Brain. This is the one
+> For humans: you created a project folder in your workspace and installed GTM Brain. This is the one
 > command that turns the folder into your company brain. It asks little, reads what it can,
 > shows you drafts to correct, and ends with the dashboard open next to the chat.
 
@@ -62,7 +62,7 @@ listing commands in the shell for this.
   marker. Reuse all prior outcomes.
 - **Not empty and not a brain**: ask for an empty project folder; never clear or adopt this one.
 - **Empty** (a .git, README or .gitignore is fine): continue.
-- Missing node, git or a Codex sign-in: say what is missing in plain words and stop.
+- Missing node, git or a host sign-in: say what is missing in plain words and stop.
 
 ## Step 1: the brain, in this folder
 
@@ -70,7 +70,7 @@ Follow [create the brain](references/create-brain.md): the few facts it needs (c
 you sell and to whom, your full name and email, teammates, the tools you use: the CRM first,
 proposed by name, HubSpot as the course default with Attio as the expected correction), then
 `setup_brain` with `folder` = this folder. Introduce the dashboard in one line as the page
-with what needs them, the contexts and the open questions, shown inside Codex without login.
+with what needs them, the contexts and the open questions, shown locally without login (in the Codex pane on Codex, or in a browser on Claude Code).
 Offer optional personal Chrome setup for logged-in website work during the connection step,
 following create-brain.md; do not ask for a dashboard browser choice. Reuse anything
 already known (what Step 2 will find if you prefer to run its pull
@@ -84,7 +84,7 @@ Follow [discovery](references/discovery.md) from its Step 0: pull what the machi
 already connected tools know, research the website, ask once where big files go (recordings and
 files over 25 MB; [big files](../gtmb-use-brain/references/big-files.md) is what happens with
 each one later), draft the workplace info and show it for APPROVE, propose the tools to connect, read them for a first snapshot, propose one or two
-automations, ask which existing Codex projects to follow using
+automations, ask which existing host projects (Codex or Claude Code) to follow using
 [existing projects](references/projects.md), then write the completion marker. The dashboard's
 onboarding card follows each step. A completed v1 onboarding stays complete. New project
 features can be used through their normal workflows whenever the person needs them.
@@ -93,16 +93,16 @@ Stop and skip are honoured exactly as that procedure says.
 ## Step 3: tools and the dashboard
 
 Connect what the person chose with the gtmb-configure skill (install on a yes, one read
-test each). Then call `open_dashboard` and open its exact URL inside Codex with
-open_in_codex, reusing the dashboard tab. The dashboard needs no login. Do not reconnect or re-ask choices already handled during discovery. During active onboarding, write the completion marker and close with two lines: what the brain holds now, and the one next thing to do
+test each). Then call `open_dashboard`: on Codex, open its exact URL in the Codex pane with
+`open_in_codex`, reusing the dashboard tab; on Claude Code, give the URL as a browser link. The dashboard needs no login. Do not reconnect or re-ask choices already handled during discovery. During active onboarding, write the completion marker and close with two lines: what the brain holds now, and the one next thing to do
 (usually: work in a context and let the notes accumulate; `gtmb-todo` when unsure what to do).
 
 ## Permissions, said before they happen
 
-Codex will ask the person to allow some steps. Say, in one plain line and before the prompt
+The host will ask the person to allow some steps. Say, in one plain line and before the prompt
 appears, what the click allows and why: installing a tool's plugin ("the app will ask to
-install the Gmail connection; that is the sign-in for your mail"), opening the dashboard in
-Codex mode ("it will ask to open a page inside Codex; that is the dashboard"), the first write to the
+install the Gmail connection; that is the sign-in for your mail"), opening the dashboard
+("it will ask to open a page in the Codex pane on Codex, or give a browser link on Claude Code; that is the dashboard"), the first write to the
 brain folder. Never bundle a step that needs a permission with routine ones, never ask
 for broader access than the step needs, and never treat a declined prompt as a refusal of
 the whole setup: say what was skipped and carry on.

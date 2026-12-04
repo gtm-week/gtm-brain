@@ -176,7 +176,7 @@ after editor saves. Generated summaries and Working guidance edited by hand paus
 for that context. Invalid files remain untouched; the dashboard shows the last generated
 version with a notice. Valid older covers start tracking automatically on first observation,
 without rewriting them or asking for review. Only later changes need reconciliation.
-Review with the person in Codex. Preserve factual corrections as sourced memories and
+Review with the person in chat. Preserve factual corrections as sourced memories and
 standing instructions as context rules, then ask whether the reviewed generated prose can
 be replaced. Only after explicit confirmation release it with the exact reviewed hash
 (the compile procedure's `--release` step). Background and scheduled runs never clear this pause.

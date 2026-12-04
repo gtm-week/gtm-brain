@@ -12,7 +12,7 @@ allowed-tools: [Bash, Read, WebFetch, WebSearch]
 
 # GTM Brain: Market
 
-The market document is `market.md` among the base documents. Codex reads it before positioning,
+The market document is `market.md` among the base documents. The assistant reads it before positioning,
 outreach, pricing and competitive work. This skill fills it where it lies; it never creates a
 second market document.
 
@@ -67,7 +67,7 @@ Read [mentor rules](../gtmb-use-brain/references/mentor-rules.md) once; they hol
    `competes_with` type (a brain made before it shipped), save the note without `relation` and
    offer once to add the type with `/gtmb-schema`.
 8. The reply after the save is two lines, always: what the document now covers (with the
-   step 3 line for any website not read), and "Codex reads it before positioning, outreach,
+   step 3 line for any website not read), and "The assistant reads it before positioning, outreach,
    pricing and competitive work." Then offer once, in
    one line: `/gtmb-market-research` for sourced desk research on a market or a segment.
 
