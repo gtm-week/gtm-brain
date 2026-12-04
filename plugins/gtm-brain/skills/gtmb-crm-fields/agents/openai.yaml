@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTM Brain: CRM fields setup"
+  short_description: "Prepare Attio or HubSpot for classification, follow-up and deal review"
+  default_prompt: "Use $gtmb-crm-fields to check what our CRM already has and help me set up the fields and rules our agents need."

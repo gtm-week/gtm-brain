@@ -1,6 +1,6 @@
 # The shipped skills
 
-Thirty-one skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
+Thirty-two skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
 opened in the brain's folder: type its command, `/gtmb-<name>`, or say the sentence beside it.
 For the difference from a workflow, your own skill and an interaction see
 [How GTM Brain works: Skills, projects and interactions](HOW-IT-WORKS.md#skills-projects-and-interactions).
@@ -15,6 +15,7 @@ Start here. One command creates the brain; the rest connect what you already use
 | Create the brain in an empty folder | `/gtmb-start` | |
 | Connect your CRM, email, calendar or call recorder; change company, team or settings | `/gtmb-configure` | "connect my tools", "change our company details" |
 | Connect Clay and find your target companies and people in it | `/gtmb-clay-setup` | "set up Clay for me" |
+| Set up CRM fields and operating rules | `/gtmb-crm-fields` | "set up our CRM fields" |
 | Connect ZYNT buying signals and put the brain's companies and people on ZYNT lists | `/gtmb-zynt-setup` | "set up ZYNT for me" |
 | Connect Freckle and build a first list of target companies and people | `/gtmb-freckle-setup` | "set up Freckle for me" |
 | Connect Woodpecker, see how campaigns perform, draft one email sequence | `/gtmb-woodpecker-setup` | "set up Woodpecker for me" |

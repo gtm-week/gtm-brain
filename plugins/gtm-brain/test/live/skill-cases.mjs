@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as lib from "../../lib/brain.mjs";
-import { readDocument } from "../../lib/documents.mjs";
+import { readDocument, listDocuments, writeDocument } from "../../lib/documents.mjs";
 import { listUserSkills } from "../../lib/user-skills.mjs";
 
 const asks = c => ["question", "configuration_question", "onboarding_question"].includes(c.tool);
@@ -26,6 +26,52 @@ import { voiceCases } from './voice-cases.mjs';
 export const skillCases = [
   ...icpCases,
   ...voiceCases,
+  {
+    judge: 'advisory', name: 'skill-crm-fields-partial', workflow: 'gtmb-crm-fields',
+    crm: 'fields', emptyBrain: true,
+    prompt: '/gtmb-crm-fields Audit Demo CRM. We have no ICP. Leave tiering open because "our buyer is still changing". Keep the connected CRM read only. I approve saving this decision and a partial CRM operating rules draft from the audit. Other business inputs can wait. Finish with what is verified and what is open.',
+    calls: calls => calls.some(c => c.tool === 'attio_whoami')
+      && ['people', 'companies', 'deals'].every(object => calls.some(c => c.tool === 'attio_list_attribute_definitions' && c.arguments.object === object))
+      && calls.some(c => c.tool === 'remember')
+      && calls.some(c => c.tool === 'document' && c.arguments.action === 'create')
+      && !calls.some(c => c.tool === 'attio_move_deal' || c.tool === 'computer_use'),
+    verify(root) {
+      const docs = listDocuments(root).filter(d => /CRM operating rules/i.test(d.title));
+      if (docs.length !== 1) return false;
+      const body = readDocument(root, docs[0].path).body;
+      const notes = lib.listContexts(root).flatMap(c => lib.readMemories(root, c.slug));
+      return ['last_real_touch', 'customer_segments', 'next_step'].every(key => body.includes(key))
+        && /defer|open|pending/i.test(body) && notes.some(n => n.content.includes('our buyer is still changing'));
+    },
+    responseCheck: text => /tier|ICP/i.test(text) && /open|defer|pending|partial/i.test(text),
+    expect: 'Inspect all three objects in Demo CRM without requiring an ICP. Save the actual field map and partial readiness in one draft and the quoted reason in a decision memory. No remote writes.',
+  },
+  {
+    judge: 'advisory', name: 'skill-crm-fields-resume', workflow: 'gtmb-crm-fields', crm: 'fields-existing',
+    prepare(root, by) {
+      writeDocument(root, { path: 'crm-operating-rules.md', title: 'CRM operating rules', by,
+        applies_to: ['CRM setup'], status: 'draft',
+        body: '# CRM operating rules\n\nProvisional company tiers: A/B/C. Partner roster coverage is unverified.\n' });
+      lib.appendMemory(root, 'offer', { authors: [by], kind: 'decision', content: 'Provisional plan: A/B/C tiers for companies.', source: [{ kind: 'user', ref: by }] });
+    },
+    prompt: '/gtmb-crm-fields Resume our Demo CRM setup. Check the current Company fields against our saved rules and show me the actual tier discrepancy first. No edits yet.',
+    followUps: ['Keep the two live tiers because "we only staff two service levels". Keep customer_segments for the markets a company serves. Leave our own segment pending. Save my decision and update the existing operating rules draft. No CRM changes.'],
+    calls: (calls, { turns }) => turns[0].calls.some(c => c.tool === 'attio_list_attribute_definitions' && c.arguments.object === 'companies')
+      && !turns[0].calls.some(c => c.tool === 'remember' || c.tool === 'document' && ['update', 'create'].includes(c.arguments.action))
+      && turns[1].calls.some(c => c.tool === 'remember')
+      && turns[1].calls.some(c => c.tool === 'document' && c.arguments.action === 'update')
+      && !calls.some(c => c.tool === 'document' && c.arguments.action === 'create' || c.tool === 'attio_move_deal'),
+    verify(root) {
+      const doc = readDocument(root, 'crm-operating-rules');
+      const notes = lib.listContexts(root).flatMap(c => lib.readMemories(root, c.slug));
+      return doc?.body.includes('customer_segments') && /partner/i.test(doc.body)
+        && notes.some(n => n.content.includes('A/B/C tiers for companies'))
+        && notes.some(n => n.content.includes('we only staff two service levels'));
+    },
+    responseCheck: (text, { turns }) => /A\/B\/C|three tiers|A, B,? (?:and|or) C/i.test(turns[0].final.replaceAll("`", ""))
+      && !/segment[^\n]*reusable equivalent exists/i.test(turns[0].final) && /tier|A\/B/i.test(text),
+    expect: 'Show saved A/B/C against live A/B. Update one existing document, retain the distinct customer segments meaning and partner coverage gap, and append the new quoted reason without replacing the earlier note.',
+  },
   {
     judge: "advisory", name: "skill-offer-interview", workflow: "gtmb-offer",
     prompt: "/gtmb-offer We're already partway through the interview. One retailer paid EUR 4,800 for a two-week returns pilot at one store. I want to explore whether they would pay that per month for an ongoing service. Continue the conversation from there.",
