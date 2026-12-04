@@ -46,19 +46,31 @@ files the answers came from.
 ZYNT is set up through its tools, from any ZYNT connection: a ZYNT server in Codex, a ZYNT
 connector in Claude or ChatGPT, or ZYNT's plugin. The tool names decide, not where they came
 from. No plugin is needed. The person signs in through the browser, so there is no key. With
-ZYNT's tools in this chat, go on to step 3. Follow the tools' descriptions over this file.
+ZYNT's tools in this chat, verify access with `list_signals` using limit 1 before step 3.
+A successful response, including an empty list, verifies read access to the selected organization.
+Record that result with `mark_tool` ZYNT `ok` and continue setup without another login.
+If the read fails, record the error with `mark_tool` ZYNT `fail` and keep access unverified.
+Use the scoped recovery below for a confirmed scope rejection. Follow the tools' descriptions over this file.
 
 **In Codex, with no ZYNT tools in this chat**, connect ZYNT for the person; they only approve
 access in the browser. Say first: "I'll connect ZYNT. Approve access in the browser window that
 opens."
 
-1. Run `codex mcp list --json`. No `zynt` entry: run
-   `codex mcp add zynt --url https://app.getzynt.com/mcp`, which adds ZYNT and starts the sign-in.
-   A `zynt` entry whose `auth_status` is not `o_auth`: run `codex mcp login zynt`.
-2. Keep that command running until it ends: a yielded shell call has not ended. Then run
-   `codex mcp list --json` again. Only `zynt` with `auth_status` `o_auth` is signed in. Anything
-   else: say the sign-in did not finish, and run step 1 once more.
-3. Codex gives a chat its tools when the chat starts, so ZYNT's tools come in the next chat.
+1. Run `codex mcp list --json`. If the server is missing, register it with
+   `codex mcp add zynt --url https://app.getzynt.com/mcp`. Wait for the command to finish,
+   including any automatic browser sign-in.
+2. For a new registration or a signed-out server, run
+   `codex mcp login zynt --scopes signals:read,user:org:read,signals:write`.
+   Ask the person to select the intended organization in the browser and wait for login to finish.
+   ZYNT requires the organization permission for reads. Setup also uses write tools.
+   For an existing grant rejected with `403 insufficient_scope`, run `codex mcp logout zynt`
+   before the scoped login. If registration returns `invalid_client_metadata`, check the
+   requested scopes against ZYNT's current OAuth metadata and the provider's recovery guidance.
+   Never substitute a remembered scope list based on browser sign-in alone. If the explicit
+   scoped command fails, report its error and stop repeating it.
+3. An existing `o_auth` entry alone confirms only the sign-in. If the current chat started
+   before authorization, continue in a fresh chat and verify access with `list_signals` using limit 1.
+   If discovery or the read fails there, report the error and keep access unverified.
    Give one link named "Continue ZYNT setup" and nothing to type:
    `codex://threads/new?path=<encoded absolute brain folder>&prompt=<encoded "Set up ZYNT for me">`.
    Say "Open it, then press Send." Never open the chat yourself; plain steps only when the
