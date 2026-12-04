@@ -147,12 +147,29 @@ test("saving a Codex answer publishes a revision and closes the question before 
   assert.ok(previous.questions.some(m=>m.id===question.id));assert.ok(!previous.questions.some(m=>m.id===task.id));
   assert.ok(previous.contexts.find(c=>c.slug==="icp").memories.some(m=>m.id===task.id));
   const abort=new AbortController();t.after(()=>abort.abort());
-  const events=await fetch(url+"events",{signal:abort.signal});assert.equal(events.headers.get("content-type"),"text/event-stream");
-  const reader=events.body.getReader();await reader.read();
+  const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(30_000)]);
+  const events=await fetch(url+"events",{signal});assert.equal(events.headers.get("content-type"),"text/event-stream");
   execFileSync(process.execPath,[`${P}/scripts/gtm-brain-remember/remember.mjs`,root,"--by","marta","--context","icp","--retracts",question.id,"--kind","decision","--content","Use this as our standing rule."],{env:{...env,GTM_BRAIN_NO_COMPILE:"1"}});
-  const next=await reader.read();assert.match(new TextDecoder().decode(next.value),/event: revision/);
+  // SSE comments and revisions can share a chunk or span multiple chunks.
+  const decoder=new TextDecoder();
+  let pending="", generatedAt;
+  for await (const chunk of events.body) {
+    const frames=(pending+decoder.decode(chunk,{stream:true})).split("\n\n");
+    pending=frames.pop();
+    for (const frame of frames) {
+      const match=/^event: revision\ndata: (.+)$/.exec(frame);
+      if (!match) continue;
+      const revision=JSON.parse(match[1]).generatedAt;
+      if (revision && revision!==previous.generatedAt) {
+        generatedAt=revision;
+        break;
+      }
+    }
+    if (generatedAt) break;
+  }
+  assert.ok(generatedAt,"the stream publishes a fresh revision");
   const current=await (await fetch(url+"data.json")).json();
-  assert.notEqual(current.generatedAt,previous.generatedAt);
+  assert.equal(current.generatedAt,generatedAt);
   assert.ok(!current.questions.some(m=>m.id===question.id));
   assert.ok(current.decisions.some(m=>m.retracts===question.id));
   assert.equal(current.contexts.find(c=>c.slug==="icp").compiledAt,previous.contexts.find(c=>c.slug==="icp").compiledAt);

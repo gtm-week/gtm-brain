@@ -206,7 +206,7 @@ export function runModel(prompt, { timeout = TIMEOUT_MS() } = {}) {
     const kill = sig => { try { grouped ? process.kill(-child.pid, sig) : child.kill(sig); } catch {} };
     const timer = setTimeout(() => { timedOut = true; kill("SIGTERM"); setTimeout(() => kill("SIGKILL"), 1000).unref(); }, timeout);
     child.stdout.on("data", d => { out += d; }); child.stderr.on("data", d => { err += d; });
-    child.stdin.on("error", () => {}); child.stdin.end(prompt);
+    child.stdin.on("error", () => {}); child.stdin.end(!stand && h.formatInput ? h.formatInput(prompt) : prompt);
     child.on("error", e => finish({ fail: reasonOf(e.code === "ENOENT" ? "missing" : "error", e.message, h.name) }));
     child.on("close", code => {
       if (timedOut) return finish({ fail: reasonOf("timeout", "", h.name) });

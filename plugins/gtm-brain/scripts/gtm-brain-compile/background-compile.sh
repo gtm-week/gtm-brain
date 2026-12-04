@@ -9,7 +9,7 @@ W="$(gtm_brain_work .)"   # work, or .gtm-brain in layout 4 (session/resolve.sh)
 mkdir -p "$W"
 STATE="$W/compile.json"; LOCK="$W/compile.lock"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-ATTEMPT=1; TRIES=3; HANDLED=""; BLOCKED=""
+ATTEMPT=1; TRIES=3; HANDLED=""; BLOCKED=""; INTERRUPTED=""
 write() {
   t="$(sed -n 's/.*"thread":"\([^"\\]*\)".*/\1/p' "$STATE" 2>/dev/null | head -1)"
   printf '{"state":"%s","at":"%s","contexts":"%s","attempt":%s,"tries":%s%s}\n' "$1" "$(now)" "${2:-}" "$ATTEMPT" "$TRIES" "${t:+,\"thread\":\"$t\"}" > "$STATE.$$"
@@ -26,12 +26,14 @@ fi
 cleanup() {
   node "$P/scripts/gtm-brain-compile/worker-lock.mjs" release "$LOCK" "$TOKEN" || return
   # Close the completion race: a kick that saw our lock must not be lost as we exit.
-  # A blocked worker is the exception: another run would compile nothing again.
-  if [ -z "$BLOCKED" ] && [ "$(cat "$W/compile.kick" 2>/dev/null)" != "$HANDLED" ]; then
+  # A blocked or interrupted worker is the exception: another run would compile nothing again.
+  if [ -z "$INTERRUPTED" ] && [ -z "$BLOCKED" ] && [ "$(cat "$W/compile.kick" 2>/dev/null)" != "$HANDLED" ]; then
     bash "$P/scripts/gtm-brain-compile/background-compile.sh" "$PWD" >/dev/null 2>&1 &
   fi
 }
 trap cleanup EXIT
+trap 'INTERRUPTED=1; exit 143' TERM
+trap 'INTERRUPTED=1; exit 130' INT
 # Batch: a run is a full model session (2026-10-01: about 400k input tokens for one note), so the
 # worker waits until no note has been saved for GTM_BRAIN_COMPILE_DELAY seconds (default 120) and then
 # compiles everything waiting in one run. Notes saved while it waits extend the wait.
