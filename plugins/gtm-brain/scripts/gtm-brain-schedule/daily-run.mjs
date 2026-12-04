@@ -26,9 +26,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const pluginRoot = resolve(process.env.PLUGIN_ROOT || fileURLToPath(new URL('../..', import.meta.url)));
     const compile = host().compile;
     const { cmd, args } = compile.command(pluginRoot, 'schedule', undefined, { slim: false, connectors: true });
+    const baseEnv = { ...process.env, GTM_BRAIN_RUN: 'schedule', GTM_BRAIN_NO_COMPILE: '1' };
     const run = spawnSync(cmd, args, {
       cwd: root, input: compile.formatInput(dailyRefreshPrompt(root, by)), stdio: ['pipe', 'inherit', 'inherit'],
-      env: { ...process.env, GTM_BRAIN_RUN: 'schedule', GTM_BRAIN_NO_COMPILE: '1' },
+      env: compile.env ? compile.env(baseEnv, { connectors: true }) : baseEnv,
     });
     if (run.error) throw run.error;
     process.exitCode = run.status ?? 1;

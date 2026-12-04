@@ -1,0 +1,33 @@
+{
+  "mcpServers": {
+    "gtm_brain": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/server.mjs"
+      ],
+      "env": {
+        "GTM_BRAIN_HOST": "agy"
+      },
+      "tools": {
+        "query": {
+          "eager": true
+        },
+        "remember": {
+          "eager": true
+        },
+        "ask_person": {
+          "eager": true
+        },
+        "approve_change": {
+          "eager": true
+        },
+        "compile_facts": {
+          "eager": true
+        },
+        "document": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

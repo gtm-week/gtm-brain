@@ -1,0 +1,17 @@
+{
+  "name": "gtm-brain",
+  "version": "0.39.6",
+  "description": "Persistent ICP, customer evidence and playbook progress for GTM engineers",
+  "author": {
+    "name": "GTM Tech Week"
+  },
+  "license": "MIT",
+  "keywords": [
+    "gtm",
+    "revenue",
+    "brain",
+    "memory",
+    "contexts"
+  ],
+  "logo": "assets/logo.png"
+}

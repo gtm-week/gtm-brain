@@ -52,7 +52,7 @@ They are not additional discoverable skills. Tools show outcomes such as "Rememb
 "Searching the brain" in chat. Review proposals on the dashboard (it changes nothing but a document you edit and save there). APPROVE is a choice in the form `approve_change` shows; in a chat nothing else applies it.
 A question to you comes the same way: `ask_person` shows a form with the choices to click (or a field to type in) and hands your answer back to Codex. It records nothing and applies nothing. Where the host shows no form, Codex asks in its own question box, or in chat text with numbered options.
 Scripts retain their paths for terminal use with
-`export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.5`.
+`export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.6`.
 
 Legend for "writes": what files the command changes. Nothing else is ever touched. The paths are
 those of a brain in the four folders (file layout 4, what setup makes since 0.37); a brain not
@@ -838,7 +838,9 @@ Daily maintenance can refresh meeting sources and calendar references before com
 summaries. Configure capture scopes and timing in chat. A failed calendar refresh does not
 block meeting capture or compilation. The system-scheduler entry point is
 `scripts/gtm-brain-schedule/daily-run.mjs <brain> <confirmed-handle>` under the installed plugin
-(runs `codex exec` or `claude -p` under `GTM_BRAIN_HOST=claude` while preserving connected user connectors).
+(runs `codex exec`, `claude -p` under `GTM_BRAIN_HOST=claude`, or `agy -p ""` under `GTM_BRAIN_HOST=agy` while preserving connected user connectors).
+
+Note for Antigravity (`agy`): `update_plugin` runs `scripts/gtm-brain-update-plugin/update-agy.mjs`, and Antigravity Desktop uses Automations -> This computer (`Run in background`) alongside OS `cron`/`launchd` with `GTM_BRAIN_HOST=agy`.
 
 ## schema.md
 

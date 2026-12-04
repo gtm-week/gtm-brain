@@ -52,6 +52,7 @@ test("the plugin declares no hooks on either host", () => {
   assert.equal(existsSync(join(P, "hooks.json")), false);
   assert.equal(JSON.parse(readFileSync(join(P, ".codex-plugin", "plugin.json"), "utf8")).hooks, undefined);
   assert.equal(JSON.parse(readFileSync(join(P, ".claude-plugin", "plugin.json"), "utf8")).hooks, undefined);
+  assert.equal(JSON.parse(readFileSync(join(P, ".antigravity-plugin", "plugin.json"), "utf8")).hooks, undefined);
 });
 
 test("the first GTM Brain call of a chat brings the opening lines after its result, once; the chat id comes from Codex's session files", async () => {

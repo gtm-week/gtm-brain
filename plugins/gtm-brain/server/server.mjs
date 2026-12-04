@@ -17,7 +17,7 @@ import { createInterface } from "node:readline";
 import { loadOntology, buildTools } from "../lib/ontology/index.mjs";
 import { createFilesBackend } from "./files-backend.mjs";
 import { createMemoryReader } from "./memory-reader.mjs";
-import { host } from "../lib/host.mjs";
+import { host, COMPILE_TOOLS } from "../lib/host.mjs";
 import { validateValue } from "../lib/ontology/validation.mjs";
 import { placementTrailers, whyHere, WHY_TRAILER } from "../lib/where.mjs";
 import { rulesReport } from "../lib/rules-check.mjs";
@@ -407,9 +407,8 @@ const LOCAL_ONLY = new Set(["load_context", "render_dashboard", "open_dashboard"
 const RUN_ONLY_TOOLS = new Set(["entity_facts"]);
 // The reads that query covers (ALL-204 step 2b): never listed; still answering, marked deprecated, for one release.
 const RETIRED_READS = { recall: "query (memories with search, or object brief)", who_is: "query (entities with search)", list_contexts: "query (contexts)", list_projects: "query (projects)", list_brains: "query (brains)", customer_overview: "query (customers)", meeting_overview: "query (meetings)", advise: "query (health)", where_we_are: "query (status)", why_here: "query (why)", check_rules: "query (rules)", guideline: "document" };
-// A summary run (GTM_BRAIN_TOOLSET=compile, set by scripts/gtm-brain-compile/run-args.mjs) is listed only what it
-// calls: every other description is re-sent with each of its requests and is pure cost there.
-const COMPILE_TOOLSET = new Set(["compile_facts", "compile_apply", "compile_entity", "entity_facts", "render_dashboard", "query"]);   // query: --facts is a digest, older notes are looked up
+// A summary run (GTM_BRAIN_TOOLSET=compile) can list and call only the tools needed to compile.
+const COMPILE_TOOLSET = new Set(COMPILE_TOOLS);
 // How to ask: ask_person's form first, then the host's own question box, then chat text (lib/host.mjs holds the words).
 const NATIVE_QUESTIONS = (() => { try { return host().nativeQuestions(); } catch { return false; } })();
 // What an ordinary chat is listed. Codex calls only a listed tool: a tool hidden from tools/list is unreachable,
@@ -616,15 +615,11 @@ const WORKFLOWS = `Self-contained tasks need no GTM Brain call. For company ques
 // serves one chat, so once per brain and project; again after a quiet OPEN_AGAIN_MS, in case it serves more.
 const OPEN_AGAIN_MS = Number(process.env.GTM_BRAIN_OPEN_AGAIN_MS) || 30 * 60 * 1000;
 const opened = new Map();
-let runRecorded = false;
 async function opening(args) {
   if (process.env.GTM_BRAIN_NO_SESSION_START || !isBrain(args.brain)) return null;
-  // A separate run (GTM_BRAIN_RUN: background, schedule, dashboard) is nobody's chat: no opening lines, but its
-  // thread goes on work/compile.json once, for the page to link (lib.recordRunThread).
-  if (process.env.GTM_BRAIN_RUN) {
-    if (!runRecorded) { runRecorded = true; try { lib.recordRunThread(args.brain, process.env.GTM_BRAIN_RUN, { session_id: host().currentChat(args.brain) || "" }); } catch {} }
-    return null;
-  }
+  // A separate run (GTM_BRAIN_RUN: background, schedule, dashboard) is nobody's chat: skip currentChat()
+  // and opening lines; run-usage.mjs records the run's thread on work/compile.json.
+  if (process.env.GTM_BRAIN_RUN) return null;
   const project = typeof args.project === "string" ? args.project : "";
   const key = `${resolve(args.brain)}\t${project}`, last = opened.get(key);
   opened.set(key, Date.now());
@@ -770,7 +765,9 @@ async function handle(req) {
   if (method === "tools/list") return reply(id, { tools: TOOLS.filter(offered).map(t => ({ name: t.name, title: t.title, description: fullText(t.name) ? LISTED_DESCRIPTION[t.name] || t.description : shortDescription(t.description), inputSchema: advertised(t.inputSchema, t.name, !fullText(t.name)), annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: !!t.openWorld } })) });
   if (method === "tools/call") {
     const tool = TOOLS.find(t => t.name === params.name);
-    if (!tool) return fail(id, -32602, `unknown tool ${params.name}`);
+    if (!tool || (process.env.GTM_BRAIN_TOOLSET === "compile" && !offered(tool))) {
+      return fail(id, -32602, `unknown tool ${params.name}`);
+    }
     const args = params.arguments || {};
     // An update replaces the cached plugin folder under a running chat: every script this server would run is gone.
     if (!existsSync(join(P, "scripts"))) { const r = text(host().texts.pluginGone(VERSION), true); return reply(id, r); }
