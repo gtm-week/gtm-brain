@@ -331,5 +331,14 @@
     "title": "Set up HeyReach",
     "description": "Connect HeyReach, see how your LinkedIn campaigns do, and get a connection note and follow-ups written from the brain.",
     "example": "Set up HeyReach for me."
+  },
+  {
+    "id": "gtmb-crm-fields",
+    "group": "setup",
+    "role": "setup",
+    "featured": false,
+    "title": "CRM fields setup",
+    "description": "Audit relationship and deal fields in Attio or HubSpot with Mateusz Sekta (Vanderbuild) and keep the operating rules.",
+    "example": "Check our CRM fields and help me set up the missing ones."
   }
 ]

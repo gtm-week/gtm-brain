@@ -160,6 +160,7 @@ summary is written when you ask about it. When you want a specific workflow:
 | Define what you sell, why buyers choose it and how you price it | `/gtmb-offer` |
 | Fill in the strategy the brain starts with (`strategy.md`), in a 10-15 minute conversation | `/gtmb-strategy` |
 | Draft a tone of voice: first whose it is (the company's, yours or a team's), then from writing that fits, tested on one fresh email or post; `voice.md` for the company; offered at the end of setup, skippable, run again any time | `/gtmb-voice` |
+| Set up CRM fields and operating rules in Attio or HubSpot | `/gtmb-crm-fields` |
 | Set up ZYNT from what the brain knows, through ZYNT's plugin: say "Set up ZYNT for me" | `/gtmb-zynt-setup` |
 | Connect Freckle and build its first list of target companies and people from the brain | `/gtmb-freckle-setup` |
 | Connect Clay and find the target companies and people the brain names | `/gtmb-clay-setup` |

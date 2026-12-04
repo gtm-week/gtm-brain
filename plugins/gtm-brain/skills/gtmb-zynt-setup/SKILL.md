@@ -47,7 +47,10 @@ ZYNT is set up through its tools, from any ZYNT connection: a ZYNT server in Cod
 connector in Claude or ChatGPT, or ZYNT's plugin. The tool names decide, not where they came
 from. No plugin is needed. The person signs in through the browser, so there is no key. With
 ZYNT's tools in this chat, verify access with `list_signals` using limit 1 before step 3.
-A successful response, including an empty list, verifies read access to the selected organization. Follow the tools' descriptions over this file.
+A successful response, including an empty list, verifies read access to the selected organization.
+Record that result with `mark_tool` ZYNT `ok` and continue setup without another login.
+If the read fails, record the error with `mark_tool` ZYNT `fail` and keep access unverified.
+Use the scoped recovery below for a confirmed scope rejection. Follow the tools' descriptions over this file.
 
 **In Codex, with no ZYNT tools in this chat**, connect ZYNT for the person; they only approve
 access in the browser. Say first: "I'll connect ZYNT. Approve access in the browser window that

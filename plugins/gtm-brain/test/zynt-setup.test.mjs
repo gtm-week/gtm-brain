@@ -51,6 +51,14 @@ test('ZYNT is set up through its tools from any connection; in Codex the agent c
   assert.match(skill, /Then call `check_tools`\./);
 });
 
+test('a healthy or empty authenticated read verifies access; a failed read stays unverified', () => {
+  assert.match(skill, /A successful response, including an empty list, verifies read access/);
+  assert.match(skill, /Record that result with `mark_tool` ZYNT `ok` and continue setup without another login/);
+  assert.match(skill, /If the read fails, record the error with `mark_tool` ZYNT `fail` and keep access unverified/);
+  assert.match(skill, /For an existing grant rejected with `403 insufficient_scope`, run `codex mcp logout zynt`/);
+  assert.doesNotMatch(skill, /`codex mcp login zynt`|--scopes signals:read,signals:write/);
+});
+
 test('reads the brain before asking, sends guesses as drafts and lets the person confirm in ZYNT', () => {
   for (const ref of ['`strategy`', '`icp`', '`market`', '`voice`']) assert.ok(skill.includes(ref), ref);
   assert.match(skill, /is sent as what it is: write\s+"hypothesis" in the text, never a confirmed fact/);

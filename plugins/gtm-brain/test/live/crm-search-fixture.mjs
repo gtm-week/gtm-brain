@@ -10,6 +10,11 @@ const records = [
 ];
 const fold = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export function crmFixtureTools(mode) {
+  if (mode === 'fields' || mode === 'fields-existing') return [
+    tool('attio_whoami', 'Verify the connected workspace', {}),
+    tool('attio_list_attribute_definitions', 'Read all current attribute definitions on one object',
+      { object: { type: 'string', enum: ['people', 'companies', 'deals'] } }, ['object']),
+  ];
   const extra = [tool('fixture_mail_search', 'Search connected email messages', { query: text }, ['query']), tool('fixture_calendar_search', 'Search connected calendar events', { query: text }, ['query'])];
   if (mode === 'hubspot') return [
     tool('hubspot_search_contacts', 'Search contact default text properties using query, or property filters. EQ is exact; CONTAINS_TOKEN supports prefix *. No typo matching.', { query: text, filters: { type: 'array', items: { type: 'object', properties: { propertyName: { type: 'string', enum: ['firstname', 'lastname', 'email'] }, operator: { type: 'string', enum: ['EQ', 'CONTAINS_TOKEN'] }, value: text }, required: ['propertyName', 'operator', 'value'], additionalProperties: false } }, limit }),
@@ -25,6 +30,18 @@ export function crmFixtureResult(mode, name, args = {}) {
   const definition = crmFixtureTools(mode).find(t => t.name === name);
   const invalid = definition ? validateValue(definition.inputSchema, args) : 'Unknown fixture tool';
   if (invalid) return { error: invalid };
+  if (mode === 'fields' || mode === 'fields-existing') {
+    if (name === 'attio_whoami') return { workspace: 'Demo CRM', workspace_slug: 'demo' };
+    const fields = {
+      people: [{ api_slug: 'last_real_touch', type: 'date', description: 'Latest confirmed two-way exchange' }],
+      companies: [{ api_slug: 'customer_segments', type: 'select', description: 'Markets the organization sells to' }],
+      deals: [{ api_slug: 'next_step', type: 'text', description: 'Agreed next action' }],
+    };
+    if (mode === 'fields-existing') {
+      fields.companies.push({ api_slug: 'icp_tier', type: 'select', options: ['A', 'B'] });
+    }
+    return { attributes: fields[args.object], has_more: false, permissions: 'read only' };
+  }
   if (/fixture_(mail|calendar)/.test(name)) return { results: [], scope: 'Synthetic unrelated connector', complete: true };
   if (/get_(record|contact)/.test(name)) return records.find(r => r.id === args.id && (mode !== 'empty' || r.id === 'person-3')) || { error: 'Record not found' };
   if (mode === 'empty') {

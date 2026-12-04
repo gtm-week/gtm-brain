@@ -317,7 +317,7 @@ for (const scenario of selected) {
     execFileSync("bash", [join(plugin, "scripts/gtm-brain-setup/setup.sh"), "--company", "Routing Fixture", "--one-liner", "Synthetic integration test", "--owner", "Marta Nowak <marta@example.test>", "--dashboard", "on-demand", ...(/^(hubspot-)?write-/.test(scenario.crm || "") ? ["--tools", scenario.provider || "attio"] : [])], { cwd: root, env, encoding: "utf8", timeout: SETUP_TIMEOUT });
     }
     const by = lib.readAdmin(root).team[0].handle;
-    if (!sourceBrain) seedBrain(root, by);
+    if (!sourceBrain && !scenario.emptyBrain) seedBrain(root, by);
     if (scenario.daily) lib.appendMemory(root, `personal-${by}`, { authors: [by], content: "Capture work conversations and refresh the primary calendar daily.", source: [{kind:"user",ref:by}], meeting_policy: {by,sources:["fixture-notes/work"],calendars:["fixture-calendar/primary"],include:["Customer conversations", "Internal work"],exclude:["Personal"],calendar_refresh:"daily"} });
     scenario.prepare?.(root, by);
     if (scenario.interaction) { run(root, "gtm-brain-contexts/contexts.mjs", ["--new", "pipeline", "Pipeline", "Deals in flight."]); lib.writeInteractions(root, [MOVE_DEAL]); }
