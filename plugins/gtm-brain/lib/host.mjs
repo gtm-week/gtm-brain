@@ -9,10 +9,10 @@
      node host.mjs rulebook <dir>                exit 0 when the host loads <dir>/AGENTS.md by itself
    Depends on nothing in lib/, so lib/brain.mjs can import it. */
 import { existsSync, readFileSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 
 // Existing schedules and host configurations keep working after the product rename.
 // An explicitly supplied new setting wins; this changes only the child process environment.
@@ -38,6 +38,97 @@ export function hostId(env = process.env) {
 const cli = (cmd, args) => JSON.parse(execFileSync(cmd, args, { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024 }));
 const onPath = cmd => (process.env.PATH || "").split(delimiter).some(d => d && existsSync(join(d, cmd)));
 const real = p => { try { return realpathSync(p); } catch { return p; } };
+const claudeHome = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
+const claudeConfigFile = (env = process.env) => env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, ".claude.json") : join(env.HOME || homedir(), ".claude.json");
+
+/* Bounded async subprocess: kills the entire process group on timeout so hanging child trees never stall check_tools. */
+function runBounded(cmd, args, { timeout = 10000, maxBuffer = 64 * 1024 * 1024, env = process.env } = {}) {
+  return new Promise(done => {
+    let child, timer, finished = false, bytes = 0;
+    const chunks = [], errChunks = [];
+    const killGroup = () => {
+      if (!child?.pid) return;
+      try { if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); }
+      catch { try { child.kill("SIGKILL"); } catch {} }
+    };
+    const finish = res => {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      done(res);
+    };
+    try {
+      child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env, detached: process.platform !== "win32" });
+    } catch (e) {
+      return finish({ ok: false, timedOut: false, missing: e?.code === "ENOENT", out: "", err: String(e?.message || ""), code: 1 });
+    }
+    timer = setTimeout(() => { killGroup(); finish({ ok: false, timedOut: true, missing: false, out: "", err: "timed out", code: 124 }); }, timeout);
+    child.on("error", e => finish({ ok: false, timedOut: false, missing: e?.code === "ENOENT", out: "", err: String(e?.message || ""), code: 1 }));
+    child.stdout.on("data", chunk => {
+      if (finished) return;
+      bytes += chunk.length;
+      if (bytes > maxBuffer) { killGroup(); finish({ ok: false, timedOut: false, missing: false, out: "", err: "output exceeded buffer limit", code: 1 }); return; }
+      chunks.push(chunk);
+    });
+    child.stderr.on("data", chunk => { if (!finished && errChunks.length < 32) errChunks.push(chunk); });
+    child.on("close", code => {
+      const out = Buffer.concat(chunks).toString("utf8");
+      const err = Buffer.concat(errChunks).toString("utf8");
+      finish({ ok: code === 0, timedOut: false, missing: false, out, err, code: code ?? 1 });
+    });
+  });
+}
+
+const normTool = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+const quoteShell = s => (/^[A-Za-z0-9._/@:-]+$/.test(s) ? s : JSON.stringify(s));
+const CLAUDE_MCP_STATUSES = [
+  { re: /^Connected\b/i, kind: "connected", status: "installed", signedIn: true },
+  { re: /^Needs authentication\b/i, kind: "needs_auth", status: "installed, not signed in", signedIn: false },
+  { re: /^Failed to connect\b/i, kind: "failed", status: "failed to connect", signedIn: false },
+  { re: /^Pending approval\b/i, kind: "pending_approval", status: "pending approval", signedIn: false },
+  { re: /^Disabled for this project\b/i, kind: "disabled", status: "installed, disabled", signedIn: false },
+  { re: /^Blocked by enterprise managed policy\b/i, kind: "blocked", status: "not available (blocked by enterprise managed policy)", signedIn: false },
+];
+
+function parseClaudeMcpList(output) {
+  const entries = [];
+  const clean = String(output || "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+  for (const rawLine of clean.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || /^(?:Checking MCP server health|No MCP servers configured|Use `claude mcp)/i.test(line)) continue;
+    const m = line.match(/^(.+?):\s+(.+)$/);
+    if (!m) {
+      entries.push({
+        name: line, display: line, kind: "unknown", status: "unknown", signedIn: false, unparseable: true,
+        repairLine: `status unknown: check with claude mcp list or /mcp in Claude Code`,
+      });
+      continue;
+    }
+    const rawName = m[1].trim(), rest = m[2].trim();
+    if (normTool(rawName) === "gtmbrain" || /:gtm_?brain$/i.test(rawName)) continue;
+    const claudeAi = rawName.match(/^claude\.ai\s+(.+)$/i);
+    const pluginServer = rawName.match(/^plugin:([^:]+):([^:]+)$/);
+    const display = claudeAi ? claudeAi[1].trim() : pluginServer ? pluginServer[2].trim() : rawName;
+    const dash = rest.lastIndexOf(" - ");
+    const statusText = (dash >= 0 ? rest.slice(dash + 3) : rest).trim().replace(/^[^A-Za-z]+/, "").trim();
+    const matched = CLAUDE_MCP_STATUSES.find(x => x.re.test(statusText));
+    const kind = matched ? matched.kind : "unknown";
+    const status = matched ? matched.status : "unknown";
+    const signedIn = matched ? matched.signedIn : false;
+    const target = quoteShell(rawName);
+    const repairLine = kind === "needs_auth" ? `sign in: claude mcp login ${target} (or run /mcp in Claude Code)`
+      : kind === "failed" ? `repair: run /mcp in Claude Code or claude mcp login ${target}`
+      : kind === "pending_approval" ? `approve: allow this MCP server in Claude Code (/mcp)`
+      : kind === "disabled" ? `enable: re-enable this MCP server in Claude Code (/mcp)`
+      : kind === "blocked" ? `blocked: contact your workspace admin (enterprise managed policy)`
+      : kind === "unknown" ? `status unknown: check with claude mcp list or /mcp in Claude Code`
+      : null;
+    entries.push({ name: rawName, display, kind, status, signedIn, unparseable: kind === "unknown", pluginId: pluginServer ? pluginServer[1] : null, repairLine });
+  }
+  return entries;
+}
+
+const CODEX_DEV_PLUGINS = new Set(["github", "vercel", "supabase", "data-analytics", "openai-developers", "openai-templates", "sites", "plugin-management", "work-pets", "defense-factory"]);
+const CLAUDE_DEV_PLUGINS = new Set(["github", "vercel", "supabase"]);
 /* The chat a folder is open in, found from the host's own session files: the newest one written in the
    last RECENT_MS whose working folder is this one. GTM Brain has no hooks, so nothing hands it the id. */
 const RECENT_MS = 10 * 60 * 1000;
@@ -110,6 +201,22 @@ const claudePicked = (r, asked) => r.type === "user" && Array.isArray(r.message?
 const ADAPTERS = {
   codex: {
     projectSkillsDir: ".agents/skills",
+    skills: { mirrorToDir: null, installer: "codex-bundled" },
+    runtime: {
+      manifestFile: ".codex-plugin/plugin.json",
+      mcpFile: ".mcp.json",
+      validateConfig: config => config?.command === "node" && config.cwd === "./" && config.enabled !== false && JSON.stringify(config.args) === JSON.stringify(["./server/server.mjs"]),
+      resolveArgs: (_root, args) => args,
+      spawnEnv: (config = {}) => ({ ...process.env, ...(config.env || {}), GTM_BRAIN_HOST: "codex" }),
+    },
+    projects: {
+      legacyKey: "codex",
+      async list(options) {
+        const { listCodexProjects } = await import("./codex-projects.mjs");
+        const r = await listCodexProjects(options);
+        return { ...r, status: r.status === "complete" ? "ok" : r.status };
+      },
+    },
     // The Codex app always has its own runner: unchanged from before hosts existed.
     compiles: () => true,
     newChatLink: (path, prompt) => `codex://threads/new?path=${encodeURIComponent(path)}&prompt=${encodeURIComponent(prompt)}`,
@@ -212,6 +319,33 @@ const ADAPTERS = {
     },
     texts: {
       ...askTexts("request_user_input", on => on ? " (this Codex has its question box on)" : " when this chat has it (Plan mode, or a Codex where the question box is on by default)"),
+      askInQuestionBox: () => ", in Codex's question box (request_user_input),",
+      skillCommand: (name = "<name>") => `/gtmb-${String(name || "<name>").replace(/^gtmb-/, "")}`,
+      skillStartLine: () => "",
+      openDashboardDesc: () => "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address to open in the Codex pane with open_in_codex, reusing its dashboard tab. The dashboard needs no login. Never search for its address or launch Chrome. Pass the project named by the opening lines to open that project view automatically; omit in the brain’s own chat.",
+      checkToolsDesc: () => "Check each tool named in brain/admin.md against the installed Codex plugins: installed, available (with the install command), or no official plugin; and list installed plugins the admin does not mention. Writes work/tools.json.",
+      saveDesc: () => "Keep every change in the brain folder that no GTM Brain tool wrote: files Codex created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",
+      checkEnvironmentDesc: () => "What this machine has: node, codex (version, signed in or not), git, and what the folder is (a brain, empty, or something else). Call this instead of running version or login commands in the shell; it is the only check needed before setup. An existing brain also returns its saved onboarding state and continuation instructions.",
+      setupBrainDashboardDesc: () => "always (default) | on-demand; either way the dashboard opens in the Codex pane when someone asks",
+      listProjectsDesc: () => "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to also read existing Codex projects through the host's project/list API. Returns catalog coverage (complete, partial or unavailable); candidates are not capture consent. No project files or conversations are imported.",
+      listProjectsAvailableDesc: () => "Also list existing Codex projects as candidates to follow; read-only, with an explicit unavailable fallback on older hosts.",
+      projectsGuidance: () => "Codex projects are candidates, not capture consent. Ask which existing projects to follow, listing them by number; the person may pick several. Verify each selected folder and link only after submission. An empty or unavailable catalog does not establish that the person has no projects; offer to name a missing folder. Stay in the onboarding chat.",
+      projectDocumentRefusal: (path, held) => `${path} holds documents (${held.join(", ")}); a document's folder is not a project. To work on a document, open its folder in Codex: it sees the brain without being linked. Link only folders that hold deliverables (a website, an event).`,
+      projectGitNotice: path => `Git: the link is a block at the end of ${join(path, "AGENTS.md")}, in this git repository. Commit it and every worktree and clone of this repository uses the brain (it names this machine's brain path); leave it uncommitted and only this checkout does. The skill links under .agents/skills are kept out of this repository's git on this machine.`,
+      projectLinkedNext: ({ path, quotedPath, title, slug }) => [
+        `Next on macOS: run codex app ${quotedPath} through the shell with normal permissions unless already in that folder or opening was declined. Skip when GTM_BRAIN_NO_OPEN is set. On Windows and other platforms, use the manual fallback.`,
+        `Sidebar visibility: unverified. Always include this fallback with the actual path in the reply:\nIf you don't see ${title} in the sidebar:\n1. In Codex choose New project (or + beside Projects). In the ChatGPT desktop app, use Projects > Create / New project, then Add folder / Choose source folders.\n2. Select ${path}. On macOS, press Cmd+Shift+G in the folder picker, paste that path, press Return, then Open. If a project form remains, name it ${title} and save it.\n3. Select that project and start a New task / New chat there. Notes from there carry project:${slug}.\nThe folder is already linked; do not link it again. A failed or skipped launch does not undo the link.`,
+      ].join("\n"),
+      skillDesc: () => "A person's own Codex skills, kept in this brain's .agents/skills (shared with the brain, untouched by updates, shown in Codex as /gtm-brain-<name> after the app is quit and reopened). action create writes one from a title, an English description of at most 200 characters and the body (the steps another chat follows); list shows the brain's own and the shipped ones; install fetches a skill folder from a GitHub repo path; remove deletes one. Confirm the draft with the person before create. Never write skill files by hand or with Codex's skill creator in a brain.",
+      skillHeaderLine: () => "Made with GTM Brain. This skill lives in the brain's .agents/skills folder, travels with the brain, and shows in Codex after the app is quit and reopened.",
+      skillDescTooLong: (len, max) => `the description is ${len} characters; at most ${max} (it is what Codex lists in every chat)`,
+      skillBadFrontmatter: (bad, allowed) => `frontmatter key not allowed by Codex: ${bad.join(", ")} (allowed: ${allowed.join(", ")})`,
+      skillBodyNeeded: () => "--body is needed: the steps another Codex chat should follow",
+      skillDone: ({ verb, id, note, where, trouble }) => `${verb} ${id} (${note})${where}${trouble}. It shows in Codex as /${id} after the app is quit and reopened.`,
+      skillYoursHeader: () => "Yours, in this brain (.agents/skills; they travel with the brain and teammates get them):",
+      skillPersonalLine: personal => `Codex's own, on this machine (~/.agents/skills; yours alone, GTM Brain never sees or updates them): ${personal.length ? personal.join(", ") : "none"}`,
+      listBrainsDesc: () => "The company brains this machine has opened (path and company), for linking a folder to one. Empty when none was opened yet in this Codex.",
+      listBrainsEmpty: () => "no brain known on this machine yet: open the brain folder in Codex once, or give its path.",
       dashboardAlways: url => `Dashboard: ${url} (saved view in the Codex pane; open only when asked using open_in_codex; no login or Chrome needed).`,
       dashboardOnDemand: url => `Dashboard: ${url} (this brain opens it on demand in the Codex pane; only when someone asks; admin.md dashboard: on-demand).`,
       // what open_dashboard's own description says in every chat (reuse the tab, no login, never Chrome or a search) is not said again here
@@ -224,6 +358,82 @@ const ADAPTERS = {
       pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: quit and reopen Codex, start a new chat in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
       updateOffer: (installed, latest) => `GTM Brain UPDATE available: ${latest} (installed ${installed}). Offer once, in one line, in these words: "You are on ${installed}, GTM Brain ${latest} is available. Say: update GTM Brain. When it finishes, quit and reopen Codex, then start a new chat in this folder." Add that line to your first reply, at its end, even when the reply resumes onboarding or answers a request. Never run it without a yes (skill gtmb-configure). If the update says Codex's copy is behind GitHub, the fix is git's own GitHub sign-in: gh auth login, then gh auth setup-git.`,
     },
+    async connectors() {
+      const REMOTE = "openai-curated-remote";
+      const plugins = new Map();
+      const put = (id, more) => plugins.set(id, { id, marketplace: REMOTE, display: null, state: "unknown", policy: "AVAILABLE", ...(plugins.get(id) || {}), ...more });
+      let listed = false, listError = null;
+      try {
+        const output = execFileSync("codex", ["plugin", "list"], { encoding: "utf8", timeout: Number(process.env.GTM_BRAIN_CODEX_TIMEOUT) || 60000, maxBuffer: 64 * 1024 * 1024 });
+        listed = true;
+        for (const line of output.split("\n")) {
+          const m = line.match(/^(\S+)@(\S+)\s+(installed|not installed)(?:,\s*(enabled|disabled))?/); if (!m) continue;
+          const source = line.split(/\s+/).find(w => w.startsWith("/"));
+          put(m[1], { marketplace: m[2], state: m[3] === "installed" ? (m[4] || "enabled") : "not installed", ...(source ? { source } : {}) });
+        }
+      } catch (e) { listError = "could not run `codex plugin list`: " + e.message.split("\n")[0]; }
+      const catalogDir = process.env.GTM_BRAIN_CATALOG_DIR || join(process.env.CODEX_HOME || join(homedir(), ".codex"), "cache", "remote_plugin_catalog");
+      let catalogAt = null;
+      try {
+        for (const f of readdirSync(catalogDir).filter(f => f.endsWith(".json"))) {
+          let c; try { c = JSON.parse(readFileSync(join(catalogDir, f), "utf8")); } catch { continue; }
+          for (const p of c.plugins || []) if (p && p.name) put(p.name, { display: (p.release && p.release.display_name) || null, policy: p.installation_policy || p.status || "AVAILABLE", ...(plugins.has(p.name) ? {} : { state: "not installed" }) });
+          if (c.fetched_at && (!catalogAt || c.fetched_at > catalogAt)) catalogAt = c.fetched_at;
+        }
+      } catch {}
+      const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
+      const manifestName = p => {
+        try {
+          const dir = join(codexHome, "plugins", "cache", p.marketplace, p.id);
+          for (const version of readdirSync(dir)) { const m = JSON.parse(readFileSync(join(dir, version, ".codex-plugin", "plugin.json"), "utf8")); const name = m.interface?.displayName || m.displayName; if (name) return name; }
+        } catch {}
+        return null;
+      };
+      for (const p of plugins.values()) if (!p.display) p.display = p.id.startsWith("app-") ? manifestName(p) : p.id.replace(/-/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+      const mcpServers = (() => {
+        let text; try { text = readFileSync(join(codexHome, "config.toml"), "utf8"); } catch { return []; }
+        return [...text.matchAll(/^\[mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))\]\s*\n((?:^(?!\[).*\n?)*)/gm)]
+          .filter(m => /^\s*url\s*=/m.test(m[3])).map(m => m[1] || m[2]).filter(s => !CODEX_DEV_PLUGINS.has(s) && normTool(s) !== "gtmbrain");
+      })();
+      const serverName = new Map();
+      for (const p of plugins.values()) {
+        if (p.state !== "enabled" || /^openai-/.test(p.marketplace) || normTool(p.id) === "gtmbrain" || CODEX_DEV_PLUGINS.has(p.id)) continue;
+        const cache = join(codexHome, "plugins", "cache", p.marketplace, p.id);
+        let dirs = []; try { dirs = readdirSync(cache).sort().reverse().map(v => join(cache, v)); } catch {}
+        if (p.source) dirs.push(p.source);
+        for (const dir of dirs) {
+          let m = {}; try { m = JSON.parse(readFileSync(join(dir, ".codex-plugin", "plugin.json"), "utf8")); } catch {}
+          let decl = m.mcpServers; if (typeof decl !== "object" || !decl) try { decl = JSON.parse(readFileSync(join(dir, typeof decl === "string" ? decl : ".mcp.json"), "utf8")); } catch { continue; }
+          const servers = decl.mcpServers || decl;
+          const remote = Object.entries(servers).filter(([s, c]) => c && typeof c === "object" && c.url && !CODEX_DEV_PLUGINS.has(s) && normTool(s) !== "gtmbrain").map(([s]) => s);
+          for (const s of remote) { if (!mcpServers.includes(s)) mcpServers.push(s); serverName.set(s, m.interface?.displayName || p.display); }
+          break;
+        }
+      }
+      let signedOut;
+      const notSignedIn = s => (signedOut ??= new Set((() => { if (!listed) return []; try { const l = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { encoding: "utf8", timeout: Number(process.env.GTM_BRAIN_CODEX_TIMEOUT) || 60000, maxBuffer: 64 * 1024 * 1024 })); return Array.isArray(l) ? l : []; } catch { return []; } })()
+        .filter(x => x && x.auth_status === "not_logged_in").map(x => x.name))).has(s);
+      return {
+        listed, pluginListed: listed, mcpListed: true, mcpLive: listed, timedOut: false, listError, catalogAt,
+        plugins, officialMarketplaces: [REMOTE], devIds: CODEX_DEV_PLUGINS, mcpServers, serverName,
+        mcpEntry: s => ({ name: s, display: serverName.get(s) || null, status: notSignedIn(s) ? "installed, not signed in" : "installed", signedIn: !notSignedIn(s), kind: notSignedIn(s) ? "needs_auth" : "connected", repairLine: notSignedIn(s) ? `sign in: codex mcp login ${s}, then open a new chat (Codex shows its tools only after that)` : null }),
+        notSignedIn,
+        hasCatalogNote: true,
+        texts: {
+          listFailedHeader: " · codex plugin list failed: install state as last checked, not re-checked now",
+          listFailedStatus: "not checked (codex plugin list failed)",
+          noCatalog: " · no catalog cache yet (open the Codex app once)",
+          installCmd: p => `install: codex plugin add ${p.id}@${p.marketplace}   (then sign in when Codex asks)`,
+          loginCmd: s => {
+            const command = s === "zynt"
+              ? "codex mcp login zynt --scopes signals:read,user:org:read,signals:write"
+              : `codex mcp login ${s}`;
+            return `sign in: ${command}, then open a new chat (Codex shows its tools only after that)`;
+          },
+          extraInstalled: extra => `installed in Codex but not in admin.md tools: ${extra.join(", ")}. Offer to add them (gtmb-configure workplace-change procedure).`,
+        },
+      };
+    },
     async environment(sh) {
       const [codex, login] = await Promise.all([sh("codex", ["--version"]), sh("codex", ["login", "status"])]);
       return [codex ? codex.replace(/^codex-cli\s*/, "codex ") : "codex: not on PATH (the app's own binary still runs this plugin)", login ? `codex sign-in: ${login}` : "codex sign-in: unknown"];
@@ -231,18 +441,75 @@ const ADAPTERS = {
   },
   claude: {
     projectSkillsDir: ".claude/skills",
+    skills: { mirrorToDir: ".claude/skills", installer: "github" },
+    runtime: {
+      manifestFile: ".claude-plugin/plugin.json",
+      mcpFile: ".claude-plugin/plugin.json",
+      validateConfig: config => config?.command === "node" && config.enabled !== false && JSON.stringify(config.args) === JSON.stringify(["${CLAUDE_PLUGIN_ROOT}/server/server.mjs"]) && config.env?.GTM_BRAIN_HOST === "claude",
+      resolveArgs: (root, args) => args.map(a => String(a).replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, root)),
+      spawnEnv: (config = {}) => ({ ...process.env, ...(config.env || {}), GTM_BRAIN_HOST: "claude" }),
+    },
+    projects: {
+      legacyKey: null,
+      async list(env = process.env) {
+        const home = claudeHome(env), projectsDir = join(home, "projects"), cfgFile = claudeConfigFile(env);
+        const dirExists = existsSync(projectsDir), cfgExists = existsSync(cfgFile);
+        const found = new Set(), notes = [];
+        let dirOk = false, cfgOk = false;
+        if (dirExists) {
+          dirOk = true;
+          try {
+            for (const c of ADAPTERS.claude.capture.chats(0, home, { maxFiles: 200, maxBytes: 256 * 1024 })) {
+              if (c.cwd) found.add(c.cwd);
+            }
+          } catch { dirOk = false; notes.push("session files could not be read"); }
+        }
+        if (cfgExists) {
+          try {
+            if (statSync(cfgFile).size <= 16 * 1024 * 1024) {
+              const parsed = JSON.parse(readFileSync(cfgFile, "utf8"));
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                cfgOk = true;
+                if (parsed.projects && typeof parsed.projects === "object" && !Array.isArray(parsed.projects)) {
+                  for (const key of Object.keys(parsed.projects)) if (typeof key === "string") found.add(key);
+                }
+              }
+            } else notes.push("Claude configuration exceeds the size limit");
+          } catch { notes.push("Claude configuration could not be parsed"); }
+        }
+        if (!dirOk && !cfgOk) {
+          return { status: "unavailable", projects: [], note: "Claude Code project history is unavailable on this machine. Ask for the existing project folder." };
+        }
+        const deduped = new Set();
+        for (const rawPath of found) {
+          if (!rawPath || !isAbsolute(rawPath)) continue;
+          let resolved;
+          try {
+            if (!existsSync(rawPath)) continue;
+            resolved = realpathSync(rawPath);
+            if (!statSync(resolved).isDirectory()) continue;
+          } catch { continue; }
+          deduped.add(resolved);
+        }
+        const projects = [...deduped].map(p => ({ id: p, title: basename(p) || p, path: p, paths: [p] }));
+        if ((dirExists && !dirOk) || (cfgExists && !cfgOk)) {
+          return { status: "partial", projects, note: `Claude Code project history is partial (${notes.join("; ")}). Ask for any missing folders.` };
+        }
+        return { status: "ok", projects };
+      },
+    },
     // No Claude Code runner for summaries yet: Codex runs them when it is installed on this machine.
     compiles: () => onPath("codex"),
     // Prefilled, not sent: the person presses Enter (claude-cli://open, Claude Code 2.1+).
     newChatLink: (path, prompt) => `claude-cli://open?q=${encodeURIComponent(prompt)}&cwd=${encodeURIComponent(path)}`,
     updateCheck: () => onPath("claude"),
     // A session file per chat, projects/<cwd with every other character as ->/<session id>.jsonl.
-    currentChat(cwd, home = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")) {
+    currentChat(cwd, home = claudeHome()) {
       const dir = join(home, "projects", real(cwd).replace(/[^A-Za-z0-9]/g, "-"));
       let files = []; try { files = readdirSync(dir).filter(f => f.endsWith(".jsonl")).map(f => join(dir, f)); } catch {}
       return /([0-9a-f-]{36})\.jsonl$/.exec(newest(files) || "")?.[1] || null;
     },
-    lastPersonText(id, home = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")) {
+    lastPersonText(id, home = claudeHome()) {
       if (!/^[0-9a-f-]{36}$/.test(id || "")) return "";
       let file = null; try { for (const d of readdirSync(join(home, "projects"))) { const f = join(home, "projects", d, `${id}.jsonl`); if (existsSync(f)) { file = f; break; } } } catch {}
       if (!file) return "";
@@ -255,13 +522,17 @@ const ADAPTERS = {
       name: "Claude Code",
       // Sessions whose file changed since `since`; the folder name is lossy (every other character is -), so
       // the cwd recorded inside the file decides. Non-interactive runs (claude -p, the SDK) are left out.
-      chats(since, home = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")) {
+      chats(since, home = claudeHome(), { maxFiles = Infinity, maxBytes = 1024 * 1024 } = {}) {
         const base = join(home, "projects");
         let dirs = []; try { dirs = readdirSync(base, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => join(base, d.name)); } catch {}
         const files = dirs.flatMap(d => { try { return readdirSync(d).filter(f => /^[0-9a-f-]{36}\.jsonl$/.test(f)).map(f => join(d, f)); } catch { return []; } });
-        return changedSince(files, since).map(c => {
+        let changed = changedSince(files, since);
+        if (Number.isFinite(maxFiles) && changed.length > maxFiles) {
+          changed = changed.sort((a, b) => b.mtime - a.mtime).slice(0, maxFiles);
+        }
+        return changed.map(c => {
           let cwd = null, entry = null;
-          for (const l of head(c.file, 1024 * 1024).split("\n")) { try { const r = JSON.parse(l); if (typeof r.cwd === "string") { cwd = r.cwd; entry = r.entrypoint || null; break; } } catch {} }
+          for (const l of head(c.file, maxBytes).split("\n")) { try { const r = JSON.parse(l); if (typeof r.cwd === "string") { cwd = r.cwd; entry = r.entrypoint || null; break; } } catch {} }
           return cwd && !/^sdk/.test(entry || "") ? { ...c, id: /([0-9a-f-]{36})\.jsonl$/.exec(c.file)[1], kind: "claude", cwd: real(cwd) } : null;
         }).filter(Boolean);
       },
@@ -287,7 +558,7 @@ const ADAPTERS = {
       preflight: () => (onPath("claude") ? null : { missing: true, detail: "claude not found" }),
     },
     plugin: {
-      home: () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
+      home: () => claudeHome(),
       installed: () => cli("claude", ["plugin", "list", "--json"]).find(p => p.id === "gtm-brain@gtm-brain")?.version || null,
       // A marketplace added from GitHub or a git URL is git; one added from a folder (dev-install.sh --claude) is local.
       marketplace: () => {
@@ -304,16 +575,112 @@ const ADAPTERS = {
     rulebookLoaded: dir => { try { return /^@AGENTS\.md\s*$/m.test(readFileSync(join(dir, "CLAUDE.md"), "utf8")); } catch { return false; } },
     texts: {
       ...askTexts("AskUserQuestion", () => " when this session has it"),
+      askInQuestionBox: () => ", with AskUserQuestion,",
+      skillCommand: (name = "<name>") => `/gtm-brain:gtmb-${String(name || "<name>").replace(/^gtmb-/, "")}`,
+      skillStartLine: () => "Skills: shipped GTM Brain skills run as /gtm-brain:gtmb-<name> in Claude Code (e.g. /gtm-brain:gtmb-start, /gtm-brain:gtmb-project); run them as written when the rules or a reply name /gtmb-<name>.",
+      openDashboardDesc: () => "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address as a link to open in the browser. The dashboard needs no login. Never search for its address or launch Chrome with Computer Use. Pass the project named by the opening lines to open that project view automatically; omit in the brain's own chat.",
+      checkToolsDesc: () => "Check each tool named in brain/admin.md against installed Claude plugins and configured MCP servers: installed, available (with the install or sign-in command), or not connected; and list connected tools not mentioned. Writes work/tools.json.",
+      saveDesc: () => "Keep every change in the brain folder that no GTM Brain tool wrote: files Claude Code created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",
+      checkEnvironmentDesc: () => "What this machine has: node, claude (version), git, and what the folder is (a brain, empty, or something else). Call this instead of running version or login commands in the shell; it is the only check needed before setup. An existing brain also returns its saved onboarding state and continuation instructions.",
+      setupBrainDashboardDesc: () => "always (default) | on-demand; either way the dashboard opens at its local browser URL when someone asks",
+      listProjectsDesc: () => "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to also read existing Claude Code projects on this machine. Returns catalog coverage (ok, partial or unavailable); candidates are not capture consent. No project files or conversations are imported.",
+      listProjectsAvailableDesc: () => "Also list existing Claude Code projects as candidates to follow; read-only, with an explicit unavailable fallback.",
+      projectsGuidance: () => "Available Claude Code project folders are candidates, not capture consent. Ask which existing projects to follow, listing them by number; the person may pick several. Verify each selected folder and link only after submission. An empty or unavailable catalog does not establish that the person has no projects; offer to name a missing folder. Stay in the onboarding chat.",
+      projectDocumentRefusal: (path, held) => `${path} holds documents (${held.join(", ")}); a document's folder is not a project. To work on a document, open its folder in Claude Code: it sees the brain without being linked. Link only folders that hold deliverables (a website, an event).`,
+      projectGitNotice: path => `Git: the link is a block at the end of ${join(path, "AGENTS.md")} (imported by CLAUDE.md), in this git repository. Commit them and every worktree and clone of this repository uses the brain (it names this machine's brain path); leave them uncommitted and only this checkout does. The skill links under .claude/skills are kept out of this repository's git on this machine.`,
+      projectLinkedNext: ({ path, quotedPath, title, slug }) => `Next: open a Claude Code session in ${quotedPath} (for example \`cd ${quotedPath} && claude\` or \`${ADAPTERS.claude.newChatLink(path, "")}\`) to work in ${title}. Notes from sessions in that folder carry project:${slug}. The folder is already linked; do not link it again.`,
+      skillDesc: () => "A person's own Claude Code skills, kept in this brain's .agents/skills (mirrored to .claude/skills, shared with the brain, untouched by updates, shown in Claude Code after starting a new session). action create writes one from a title, an English description of at most 200 characters and the body (the steps another chat follows); list shows the brain's own and the shipped ones; install fetches a skill folder from a GitHub repo path; remove deletes one. Confirm the draft with the person before create. Never write skill files by hand or outside GTM Brain in a brain.",
+      skillHeaderLine: () => "Made with GTM Brain. This skill lives in the brain's .agents/skills folder (mirrored to .claude/skills), travels with the brain, and loads in Claude Code.",
+      skillDescTooLong: (len, max) => `the description is ${len} characters; at most ${max} (it is what Claude Code lists in every session)`,
+      skillBadFrontmatter: (bad, allowed) => `frontmatter key not allowed: ${bad.join(", ")} (allowed: ${allowed.join(", ")})`,
+      skillBodyNeeded: () => "--body is needed: the steps another Claude Code session should follow",
+      skillDone: ({ verb, id, note, where, trouble }) => `${verb} ${id} (${note})${where}${trouble}. Start a new Claude Code session (or run /reload-plugins) to use /${id}.`,
+      skillYoursHeader: () => "Yours, in this brain (.agents/skills, mirrored to .claude/skills; they travel with the brain and teammates get them):",
+      skillPersonalLine: personal => `Claude Code's own, on this machine (~/.claude/skills; yours alone, GTM Brain never sees or updates them): ${personal.length ? personal.join(", ") : "none"}`,
+      listBrainsDesc: () => "The company brains this machine has opened (path and company), for linking a folder to one. Empty when none was opened yet in Claude Code.",
+      listBrainsEmpty: () => "no brain known on this machine yet: open the brain folder in Claude Code once, or give its path.",
       dashboardAlways: url => `Dashboard: ${url} (open only when asked: give this address as a link for the browser; no login needed).`,
       dashboardOnDemand: url => `Dashboard: ${url} (this brain opens it on demand: only when someone asks, as a link for the browser; admin.md dashboard: on-demand).`,
       dashboardOpened: url => `Dashboard: ${url}  Give the person this exact address as a link to open in their browser. This local page needs no login. Open it yourself (open on macOS) only when they ask you to. Never use Computer Use or web search for the dashboard.`,
       chats: () => "Each chat is a Claude Code session; a memory saved here names it as its claude:<session id> source. To revisit one, the person runs claude --resume <id> in this folder; never resume or open another session yourself. Agents you delegate to report back here.",
-      toolsUnchecked: () => "tools: connector checks are not available in Claude Code yet. Use the MCP tools this session lists.",
+      toolsUnchecked: () => "tools: not checked yet in this Claude Code session. Say: connect my tools.",
       foreign: () => "Files under .codex belong to Codex and are off limits, reads included.",
       // The plugin was updated while this chat was open: the host replaced this version's folder, so this server has no scripts left to run.
       pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: run /reload-plugins or start a new session in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
       updateOffer: (installed, latest) => `GTM Brain UPDATE available: ${latest} (installed ${installed}). Offer once, in one line, in these words: "You are on ${installed}, GTM Brain ${latest} is available. Say: update GTM Brain. When it finishes, run /reload-plugins or start a new session in this folder." Add that line to your first reply, at its end, even when the reply resumes onboarding or answers a request. Never run it without a yes (skill gtmb-configure). If the update says Claude's copy is behind GitHub, the fix is git's own GitHub sign-in: gh auth login, then gh auth setup-git.`,
       rulebook: root => `Rulebook: read ${root}/AGENTS.md now and follow it, every session (Claude Code loads CLAUDE.md, and this folder's CLAUDE.md does not import AGENTS.md yet; say: upgrade the GTM Brain rules).`,
+    },
+    async connectors({ root } = {}) {
+      const timeout = Math.min(Math.max(100, Number(process.env.GTM_BRAIN_CLAUDE_TIMEOUT) || 10000), 12000);
+      const plugins = new Map(), official = new Set(["claude-plugins-official"]);
+      const put = (id, more) => plugins.set(id, { id, marketplace: "claude-plugins-official", display: null, state: "unknown", policy: "AVAILABLE", ...(plugins.get(id) || {}), ...more });
+      const fetchPlugins = async () => {
+        let res = await runBounded("claude", ["plugin", "list", "--available", "--json"], { timeout });
+        if (!res.ok && !res.timedOut && !res.missing) {
+          res = await runBounded("claude", ["plugin", "list", "--json"], { timeout });
+        }
+        return res;
+      };
+      const [pluginRes, mcpRes] = await Promise.all([
+        fetchPlugins(),
+        runBounded("claude", ["mcp", "list"], { timeout }),
+      ]);
+      let pluginListed = false;
+      if (pluginRes.ok) {
+        try {
+          const parsed = JSON.parse(pluginRes.out);
+          const installed = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.installed) ? parsed.installed : [];
+          const available = Array.isArray(parsed?.available) ? parsed.available : [];
+          pluginListed = Array.isArray(parsed) || (!!parsed && typeof parsed === "object");
+          for (const p of installed) {
+            const rawId = String(p?.id || p?.pluginId || "");
+            if (!rawId) continue;
+            const at = rawId.lastIndexOf("@");
+            const id = at > 0 ? rawId.slice(0, at) : rawId;
+            const marketplace = at > 0 ? rawId.slice(at + 1) : (p.marketplaceName || "claude-plugins-official");
+            if (normTool(id) === "gtmbrain" || marketplace === "builtin" || marketplace === "inline") continue;
+            if (p.scope === "project" && p.projectPath && root && real(p.projectPath) !== real(root)) continue;
+            const enabled = p.scope === "project" ? (p.projectEnabled !== undefined ? !!p.projectEnabled : !!p.enabled) : !!p.enabled;
+            const state = enabled ? "enabled" : (plugins.get(id)?.state === "enabled" ? "enabled" : "disabled");
+            if (marketplace !== "anthropic-plugin-directory") official.add(marketplace);
+            put(id, { marketplace, display: p.displayName || null, state, policy: "AVAILABLE" });
+          }
+          for (const p of available) {
+            const rawId = String(p?.pluginId || p?.id || "");
+            const id = String(p?.name || (rawId.includes("@") ? rawId.slice(0, rawId.lastIndexOf("@")) : rawId));
+            const marketplace = String(p?.marketplaceName || (rawId.includes("@") ? rawId.slice(rawId.lastIndexOf("@") + 1) : "claude-plugins-official"));
+            if (!id || normTool(id) === "gtmbrain" || marketplace === "anthropic-plugin-directory") continue;
+            official.add(marketplace);
+            if (!plugins.has(id)) put(id, { marketplace, display: p.displayName || null, state: "not installed", policy: "AVAILABLE" });
+          }
+        } catch { pluginListed = false; }
+      }
+      for (const p of plugins.values()) {
+        if (!p.display) p.display = p.id.replace(/-/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+      }
+      const mcpListed = mcpRes.ok;
+      const mcpEntries = mcpListed ? parseClaudeMcpList(mcpRes.out) : [];
+      const mcpMap = new Map(mcpEntries.map(e => [e.name, e]));
+      const mcpServers = mcpEntries.map(e => e.name);
+      const serverName = new Map(mcpEntries.filter(e => e.display).map(e => [e.name, e.display]));
+      const timedOut = pluginRes.timedOut || mcpRes.timedOut;
+      const listed = pluginListed && mcpListed;
+      const listError = !listed ? (timedOut ? "claude check timed out (not checked)" : `could not run claude check (${[pluginRes.timedOut ? "plugin timed out" : !pluginListed ? "plugin list failed" : "", mcpRes.timedOut ? "mcp timed out" : !mcpListed ? "mcp list failed" : ""].filter(Boolean).join(", ")})`) : null;
+      return {
+        listed, pluginListed, mcpListed, mcpLive: mcpListed, timedOut, listError, catalogAt: null,
+        plugins, officialMarketplaces: [...official], devIds: CLAUDE_DEV_PLUGINS, mcpServers, serverName,
+        mcpEntry: s => mcpMap.get(s) || { name: s, display: s, status: "unknown", signedIn: false, kind: "unknown", repairLine: "status unknown: check with claude mcp list or /mcp in Claude Code" },
+        notSignedIn: s => { const e = mcpMap.get(s); return !!e && !e.signedIn; },
+        hasCatalogNote: false,
+        texts: {
+          listFailedHeader: timedOut ? " · claude check timed out: not checked" : " · claude check failed: install state as last checked, not re-checked now",
+          listFailedStatus: timedOut ? "not checked (claude timed out)" : "not checked (claude check failed)",
+          noCatalog: "",
+          installCmd: p => `install: claude plugin install ${p.id}@${p.marketplace}`,
+          loginCmd: (s, info) => info?.repairLine || `sign in: claude mcp login ${quoteShell(s)} (or run /mcp in Claude Code)`,
+          extraInstalled: extra => `installed in Claude Code but not in admin.md tools: ${extra.join(", ")}. Offer to add them (gtmb-configure workplace-change procedure).`,
+        },
+      };
     },
     async environment(sh) {
       const claude = await sh("claude", ["--version"]);
