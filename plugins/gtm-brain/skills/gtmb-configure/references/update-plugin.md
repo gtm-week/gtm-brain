@@ -47,18 +47,21 @@ The version alone also cannot prove whether a refresh changed files.
 Do not diagnose every missing connector as a restart problem. Through the shell tool,
 on Codex inspect `codex plugin marketplace list --json` and
 `codex plugin list --marketplace gtm-brain --json`; on Claude Code inspect
-`claude plugin marketplace list --json` and `claude plugin list --json`. Reuse the configured source and branch.
+`claude plugin marketplace list --json` and `claude plugin list --json`; on Antigravity inspect
+`agy plugin list --json`. Reuse the configured source and branch.
 
 - If the installed version's files exist, on Codex run its `update.mjs --check` in
   `$CODEX_HOME/plugins/cache/gtm-brain/gtm-brain/<installed version>` (`~/.codex` when `CODEX_HOME` is
-  unset; on Claude Code run `update-claude.mjs --check` from `installPath` in `claude plugin list --json`).
+  unset; on Claude Code run `update-claude.mjs --check` from `installPath` in `claude plugin list --json`;
+  on Antigravity run `update-agy.mjs --check` from `path` in `agy plugin list --json`).
   Use the version returned by the host, not the highest directory name. A successful
-  check plus missing chat tools calls for an app restart (or `/reload-plugins` on Claude Code); it does not call for reinstalling.
+  check plus missing chat tools calls for an app restart (or `/reload-plugins` on Claude Code, or a new session on Antigravity); it does not call for reinstalling.
 - If files are missing or the check fails, carry out the requested update. If `update_plugin`
   cannot run, refresh the configured Git marketplace: on Codex with
-  `codex plugin marketplace upgrade gtm-brain` (on Claude Code, `claude plugin marketplace update gtm-brain`; skip for a local source).
-  Its reported `root` (or `installLocation` on Claude Code) contains
-  `plugins/gtm-brain/scripts/gtm-brain-update-plugin/update.mjs` (`update-claude.mjs` on Claude Code); run that script with
+  `codex plugin marketplace upgrade gtm-brain` (on Claude Code, `claude plugin marketplace update gtm-brain`;
+  on Antigravity, re-run `agy plugin install <source-url>`; skip for a local source).
+  Its reported `root` (or `installLocation` on Claude Code, `path` on Antigravity) contains
+  `plugins/gtm-brain/scripts/gtm-brain-update-plugin/update.mjs` (`update-claude.mjs` on Claude Code, `update-agy.mjs` on Antigravity); run that script with
   `--update` so the same candidate and installed checks apply.
 - The configured release must contain that updater. If it is missing, report the incomplete
   source and stop before installation. Missing source configuration needs the installation flow.
@@ -70,7 +73,7 @@ cannot restore missing files. If a retry fails, report its stage instead of loop
 ## Finish in the app
 
 Report the before and after versions and whether the source was Git or a local checkout.
-After successful verification, give at most two numbered actions: on Codex, quit and reopen Codex; then open the prepared chat in the same folder and press Send (on Claude Code, run `/reload-plugins` or start a new session in the same folder). For unfinished onboarding use the saved progress and resume link from [continuation](../../gtmb-start/references/continuation.md). Do not ask them to type a continuation command or give a second checklist unless the link fails. A version change can remove the old cache
+After successful verification, give at most two numbered actions: on Codex, quit and reopen Codex; then open the prepared chat in the same folder and press Send (on Claude Code, run `/reload-plugins` or start a new session in the same folder; on Antigravity, start a new session in the same folder). For unfinished onboarding use the saved progress and resume link from [continuation](../../gtmb-start/references/continuation.md). Do not ask them to type a continuation command or give a second checklist unless the link fails. A version change can remove the old cache
 folder while the running app still holds its registration. The standalone connector check
 proves the installation can start; it does not reload this chat's tools. A new chat alone
 is not a reliable activation step. Continue the existing work after restart without setup.

@@ -44,7 +44,14 @@ if (args[0] === "--skip") {
 // call name starts with wins. Only an installed, not yet tested tool is written; nothing else moves.
 if (args[0] === "--used") {
   const [server, name] = args.slice(1); const flat = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const heads = server === "codex_apps" ? [flat(name)] : [flat(server)];
+  const serverNames = [server];
+  if (server && server !== "codex_apps") {
+    for (let i = server.indexOf("_"); i >= 0; i = server.indexOf("_", i + 1)) {
+      const stripped = server.slice(i + 1);
+      if (stripped) serverNames.push(stripped);
+    }
+  }
+  const heads = server === "codex_apps" ? [flat(name)] : serverNames.map(flat).filter(Boolean);
   const match = Object.entries(state).map(([k, s]) => ({ k, s, id: [flat(k), flat(s && s.plugin)].filter(x => x.length >= 3).sort((a, b) => b.length - a.length).find(x => heads.some(h => server === "codex_apps" ? h.startsWith(x) : h === x)) })).filter(m => m.id).sort((a, b) => b.id.length - a.id.length)[0];
   if (!match || match.s.status !== "installed" || match.s.test === "ok") process.exit(0);
   state[match.k] = { ...match.s, test: "ok", note: `used in chat: ${name}`, at: new Date().toISOString() };

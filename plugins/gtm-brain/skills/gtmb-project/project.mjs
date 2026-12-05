@@ -210,7 +210,20 @@ if (opt.unlink) {
 if (opt.list) {
   const rows = projects.map(p => { const loaded = lib.readLoaded(root, p.slug); const last = lib.listContexts(root).flatMap(c => lib.effectiveMemories(c.memories)).filter(m => m.tags.includes(`project:${p.slug}`)).map(m => m.at).sort().pop() || null; const starter = readStarterProject(p.path); return { ...p, ...(starter ? { starter } : {}), loaded, lastNote: last, pointer: lib.projectPointerStatus(root, p) === "ok", pointerStatus: lib.projectPointerStatus(root, p) }; });
   if (opt.available) {
-    const available = await h.projects.list();
+    const realOrResolve = p => { try { return realpathSync(p); } catch { return resolve(p); } };
+    const excluded = new Set([realOrResolve(root), ...projects.map(p => realOrResolve(p.path))]);
+    const rawAvailable = await h.projects.list();
+    const available = rawAvailable && Array.isArray(rawAvailable.projects)
+      ? {
+          ...rawAvailable,
+          projects: rawAvailable.projects.flatMap(item => {
+            const paths = (Array.isArray(item?.paths) ? item.paths : (item?.path ? [item.path] : []))
+              .filter(p => typeof p === "string" && !excluded.has(realOrResolve(p)));
+            if (!paths.length) return [];
+            return [{ ...item, ...(item.path ? { path: paths[0] } : {}), ...(Array.isArray(item.paths) ? { paths } : {}) }];
+          }),
+        }
+      : rawAvailable;
     const payload = { projects: rows, available };
     if (h.projects.legacyKey) payload[h.projects.legacyKey] = { ...available, status: available.status === "ok" ? "complete" : available.status };
     payload.guidance = h.texts.projectsGuidance();

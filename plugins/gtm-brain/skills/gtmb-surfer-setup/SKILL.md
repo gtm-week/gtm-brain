@@ -35,10 +35,12 @@ chat uses:
    codex mcp add surfer --url https://mcp.surferseo.com/mcp
    # Claude Code
    claude mcp add --transport http --scope user surfer https://mcp.surferseo.com/mcp
+   # Antigravity
+   agy mcp add --type http surfer https://mcp.surferseo.com/mcp
    ```
 
    The sign-in is the person's: on Codex they run `codex mcp login surfer` in a terminal (in Claude Code,
-   `claude mcp login surfer` or `/mcp`, pick surfer, Authenticate), sign in to Surfer in the browser, pick the organization and
+   `claude mcp login surfer` or `/mcp`, pick surfer, Authenticate; in Antigravity, authenticate surfer in MCP Servers > Authenticate), sign in to Surfer in the browser, pick the organization and
    click Authorize. Wait for their reply. Never run the login yourself. If the add fails or is not
    approved, show the commands for the person to run and stop. After the sign-in, the person opens
    a new chat in this folder and says "Set up Surfer for me" again.

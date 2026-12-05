@@ -30,7 +30,7 @@ judgment rests on. Do not create a context for ZYNT, one account or one run.
 
 ## 2. Read ZYNT
 
-Use ZYNT's tools from whatever connection this chat has: a connector, a server added to Codex or Claude Code,
+Use ZYNT's tools from whatever connection this chat has: a connector, a server added to Codex, Claude Code, or Antigravity,
 or ZYNT's plugin. The tool names decide, not where they came from.
 
 - **No ZYNT tools in this chat**: say ZYNT is not connected here, and offer to connect it with

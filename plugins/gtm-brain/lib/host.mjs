@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import { workName } from "./brain-paths.mjs";
 import { SHIPPING_SOURCE, sourceUrl } from "./plugin-source.mjs";
@@ -43,6 +43,7 @@ export const isChatSource = s => !!s && CHAT_KINDS.includes(s.kind);
 /* Each host's own home folder in a project: the other hosts' are off limits (texts.foreign). */
 export const HOST_DIRS = [".codex", ".claude", ".gemini"];
 export const PROJECT_SKILL_DIRS = [".agents/skills", ".claude/skills"];
+export const AGY_EAGER_TOOLS = Object.freeze(["query", "ask_person", "approve_change", "compile_facts", "document"]);
 export const COMPILE_TOOLS = Object.freeze(["compile_facts", "compile_apply", "compile_entity", "entity_facts", "render_dashboard", "query"]);
 const AGY_COMPILE_SETTINGS = JSON.stringify({
   permissions: { allow: ["gtm-brain_gtm_brain", "gtm_brain"].flatMap(server =>
@@ -186,6 +187,110 @@ const clampAgyPrompt = prompt => {
 const AGY_SUMMARY_COLS = ["conversation_id", "workspace_uris", "last_modified_time", "parent_conversation_id"];
 const agyTranscriptPath = (id, appDataDir = agyAppDataDir()) => join(appDataDir, "brain", id, ".system_generated", "logs", "transcript.jsonl");
 const parseAgyTime = raw => { const t = Date.parse(String(raw || "").trim()); return Number.isFinite(t) ? t : NaN; };
+const isPlainObject = v => !!v && typeof v === "object" && !Array.isArray(v);
+const canonicalizeAgyUrl = raw => {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let u;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  u.search = "";
+  u.hash = "";
+  u.username = "";
+  u.password = "";
+  return u.toString().replace(/\/+$/, "");
+};
+function readAgyOAuthTokens(appDataDir = agyAppDataDir()) {
+  const file = join(appDataDir, "mcp_oauth_tokens.json");
+  if (!existsSync(file)) return { status: "missing", urls: new Set() };
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    if (!isPlainObject(parsed)) return { status: "corrupt", urls: new Set() };
+    const urls = new Set();
+    for (const key of Object.keys(parsed)) {
+      if (parsed[key] == null || parsed[key] === false) continue;
+      const canon = canonicalizeAgyUrl(key);
+      if (canon) urls.add(canon);
+    }
+    return { status: "ok", urls };
+  } catch {
+    return { status: "corrupt", urls: new Set() };
+  }
+}
+function readAgyMcpConfig(filePath) {
+  if (!existsSync(filePath)) return { present: false, ok: true, servers: new Map() };
+  let parsed;
+  try { parsed = JSON.parse(readFileSync(filePath, "utf8")); } catch { return { present: true, ok: false, servers: new Map() }; }
+  if (!isPlainObject(parsed)) return { present: true, ok: false, servers: new Map() };
+  const rawServers = parsed.mcpServers;
+  if (!isPlainObject(rawServers)) return { present: true, ok: true, servers: new Map() };
+  const servers = new Map();
+  for (const [name, cfg] of Object.entries(rawServers)) {
+    if (!name || normTool(name) === "gtmbrain" || /(?:^|_)gtm_?brain$/i.test(name)) continue;
+    if (!isPlainObject(cfg)) continue;
+    const rawUrl = typeof cfg.url === "string" && cfg.url.trim() ? cfg.url.trim()
+      : (typeof cfg.serverUrl === "string" && cfg.serverUrl.trim() ? cfg.serverUrl.trim() : null);
+    const hasCommand = typeof cfg.command === "string" && cfg.command.trim().length > 0;
+    const type = hasCommand ? "stdio" : rawUrl ? "http" : "unknown";
+    const hasStaticHeaders = isPlainObject(cfg.headers) && Object.keys(cfg.headers).length > 0;
+    const canonicalUrl = rawUrl ? canonicalizeAgyUrl(rawUrl) : null;
+    servers.set(name, { name, type, enabled: cfg.disabled !== true, hasStaticHeaders, canonicalUrl });
+  }
+  return { present: true, ok: true, servers };
+}
+function parseAgyMcpList(output) {
+  const entries = [];
+  const clean = String(output || "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+  for (const rawLine of clean.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || /^No MCP servers configured\.?$/i.test(line) || /^NAME\s+TYPE\s+STATUS\s+COMMAND\/URL$/i.test(line)) continue;
+    const m = line.match(/^(\S+)\s+(stdio|http)\s+(enabled|disabled)(?:\s+(.*))?$/i);
+    if (!m) {
+      const col = line.match(/^(\S+)\s+(\S+)\s+(\S+)(?:\s+(.*))?$/);
+      const rawName = (col ? col[1] : line).trim().replace(/\b(https?:\/\/)(?:[^\s/@]*@)?([^\s/?#]+)[^\s]*/gi, "$1$2");
+      if (!rawName || normTool(rawName) === "gtmbrain" || /(?:^|_)gtm_?brain$/i.test(rawName)) continue;
+      entries.push({ name: rawName, type: "unknown", enabled: null, canonicalUrl: null, unparseable: true });
+      continue;
+    }
+    const name = m[1].trim();
+    if (normTool(name) === "gtmbrain" || /(?:^|_)gtm_?brain$/i.test(name)) continue;
+    const type = m[2].toLowerCase();
+    const enabled = m[3].toLowerCase() === "enabled";
+    const target = (m[4] || "").trim();
+    const canonicalUrl = type === "http" ? canonicalizeAgyUrl(target) : null;
+    entries.push({ name, type, enabled, canonicalUrl, unparseable: type === "http" && !!target && !canonicalUrl });
+  }
+  return entries;
+}
+function listAgyProjects(env = process.env) {
+  const unavailable = { status: "unavailable", projects: [], note: "Antigravity project history is unavailable on this machine. Ask for the existing project folder." };
+  if (!DatabaseSync) return unavailable;
+  const dbPath = join(agyAppDataDir(env), "conversation_summaries.db");
+  if (!existsSync(dbPath)) return unavailable;
+  let db;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    db.exec("PRAGMA busy_timeout=2000;");
+    const cols = new Set(db.prepare("PRAGMA table_info(conversation_summaries)").all().map(c => c?.name));
+    if (!cols.has("workspace_uris") || !cols.has("last_modified_time")) return unavailable;
+    const rows = db.prepare("SELECT DISTINCT workspace_uris, last_modified_time FROM conversation_summaries").all();
+    const ordered = rows
+      .map(r => ({ raw: r?.workspace_uris, mtime: parseAgyTime(r?.last_modified_time) }))
+      .sort((a, b) => (Number.isFinite(b.mtime) ? b.mtime : -Infinity) - (Number.isFinite(a.mtime) ? a.mtime : -Infinity));
+    const deduped = new Set();
+    for (const row of ordered) {
+      for (const resolved of decodeAgyWorkspaceUris(row.raw)) {
+        try {
+          if (statSync(resolved).isDirectory()) deduped.add(resolved);
+        } catch {}
+      }
+    }
+    return { status: "ok", projects: [...deduped].map(p => ({ id: p, title: basename(p) || p, path: p, paths: [p] })) };
+  } catch {
+    return unavailable;
+  } finally {
+    try { db?.close(); } catch {}
+  }
+}
 function decodeAgyWorkspaceUris(raw) {
   let list;
   try { list = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return []; }
@@ -1208,8 +1313,8 @@ const ADAPTERS = {
     },
     projects: {
       legacyKey: null,
-      async list() {
-        return { status: "unavailable", projects: [] };
+      async list(env = process.env) {
+        return listAgyProjects(env);
       },
     },
     compiles: () => ADAPTERS.agy.compile.available(),
@@ -1386,14 +1491,14 @@ const ADAPTERS = {
       ...askTexts("ask_question", () => " when this session has it"),
       askInQuestionBox: () => ", with ask_question,",
       skillCommand: (name = "<name>") => `/gtmb-${String(name || "<name>").replace(/^gtmb-/, "")}`,
-      skillStartLine: () => "Skills: shipped GTM Brain skills run as /gtmb-<name> in Antigravity. Eager MCP tools (query, remember, ask_person, approve_change, compile_facts, document) run directly; read any other tool's schema under ~/.gemini/antigravity-cli/mcp/gtm_brain/ and invoke it through call_mcp_tool.",
+      skillStartLine: () => `Skills: shipped GTM Brain skills run as /gtmb-<name> in Antigravity. Use visible native MCP tools directly. The plugin declares these tools eager (${AGY_EAGER_TOOLS.join(", ")}). For deferred tools, including remember when it is not shown directly, use the actual server name discovered in this session. Read the schema from that server's directory in the active Antigravity MCP cache (for example ~/.gemini/antigravity-cli/mcp/gtm-brain_gtm_brain/ for the default plugin install), then invoke through call_mcp_tool if the tool is enabled. If an eager tool is missing or disabled, report it as unavailable. Keep unsaved content as a draft in chat; never write through the shell or a new server as a fallback.`,
       openDashboardDesc: () => "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address as a link to open in the browser. The dashboard needs no login. Never search for its address or launch Chrome with Computer Use. Pass the project named by the opening lines to open that project view automatically; omit in the brain's own chat.",
       checkToolsDesc: () => "Check each tool named in brain/admin.md against installed Antigravity plugins and configured MCP servers: installed, available, or not connected; and list connected tools not mentioned. Writes work/tools.json.",
       saveDesc: () => "Keep every change in the brain folder that no GTM Brain tool wrote: files Antigravity created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",
       checkEnvironmentDesc: () => "What this machine has: node, agy (version), git, and what the folder is (a brain, empty, or something else). Call this instead of running version or login commands in the shell; it is the only check needed before setup. An existing brain also returns its saved onboarding state and continuation instructions.",
       setupBrainDashboardDesc: () => "always (default) | on-demand; either way the dashboard opens at its local browser URL when someone asks",
-      listProjectsDesc: () => "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to check for candidate project folders. Returns catalog coverage (unavailable when not supported); candidates are not capture consent. No project files or conversations are imported.",
-      listProjectsAvailableDesc: () => "Also list available project folders as candidates to follow; read-only, with an explicit unavailable fallback when not supported.",
+      listProjectsDesc: () => "The folders linked to this brain: slug, folder, contexts, loaded set and last note. Set include_available during onboarding to also read existing Antigravity projects on this machine. Returns catalog coverage (ok or unavailable); candidates are not capture consent. No project files or conversations are imported.",
+      listProjectsAvailableDesc: () => "Also list existing Antigravity projects as candidates to follow; read-only, with an explicit unavailable fallback.",
       projectsGuidance: () => "Available project folders are candidates, not capture consent. Ask which existing projects to follow, listing them by number; the person may pick several. Verify each selected folder and link only after submission. An empty or unavailable catalog does not establish that the person has no projects; offer to name a missing folder. Stay in the onboarding chat.",
       projectDocumentRefusal: (path, held) => `${path} holds documents (${held.join(", ")}); a document's folder is not a project. To work on a document, open its folder in Antigravity: it sees the brain without being linked. Link only folders that hold deliverables (a website, an event).`,
       projectGitNotice: path => `Git: the link is a block at the end of ${join(path, "AGENTS.md")}, in this git repository. Commit it and every worktree and clone of this repository uses the brain (it names this machine's brain path); leave it uncommitted and only this checkout does. The skill links under .agents/skills are kept out of this repository's git on this machine.`,
@@ -1426,7 +1531,7 @@ const ADAPTERS = {
         ({ root, prompt, last }) => ADAPTERS.agy.texts.scheduleGuide({ root, prompt, last }),
         opts,
       ),
-      toolsUnchecked: () => "tools: not checked yet in this Antigravity session. Say: connect my tools.",
+      toolsUnchecked: () => "tools: not checked yet in this Antigravity session (check_tools is available; connect via agy mcp add or agy plugin). Say: connect my tools.",
       rulebook: () => "",
       foreign: () => "Files under .codex belong to Codex and files under .claude belong to Claude, and both are off limits, reads included.",
       pluginGone: version => `GTM Brain ${version} was updated while this chat was open, and this chat still runs the old version, whose files are gone. Nothing was done and nothing was saved. Tell the person in one or two lines: start a new Antigravity session in this folder, then say the same request again there; repeat what was to be saved so they can paste it. Do not retry here, do not run GTM Brain scripts in the shell.`,
@@ -1434,29 +1539,197 @@ const ADAPTERS = {
       designPageAction: state => state === "none" ? "Make the page with Antigravity" : "Fill it in with Antigravity",
     },
     async connectors() {
+      const timeout = Math.min(Math.max(100, Number(process.env.GTM_BRAIN_AGY_TIMEOUT) || 10000), 12000);
+      const cfgDir = agyConfigDir();
+      const appDir = agyAppDataDir();
+      const plugins = new Map(), official = new Set(["antigravity-plugins-official", "antigravity"]);
+      const put = (id, more) => plugins.set(id, { id, marketplace: "antigravity", display: null, state: "unknown", policy: "AVAILABLE", ...(plugins.get(id) || {}), ...more });
+      const readManifestDisplay = dir => {
+        for (const relPath of [".antigravity-plugin/plugin.json", "plugin.json"]) {
+          try {
+            const m = JSON.parse(readFileSync(join(dir, relPath), "utf8"));
+            const name = m?.interface?.displayName || m?.displayName;
+            if (typeof name === "string" && name.trim()) return name.trim();
+          } catch {}
+        }
+        return null;
+      };
+      const [pluginRes, mcpRes] = await Promise.all([
+        runBounded("agy", ["plugin", "list", "--json"], { timeout }),
+        runBounded("agy", ["mcp", "list"], { timeout }),
+      ]);
+      let pluginListed = false;
+      if (pluginRes.ok) {
+        try {
+          const parsed = JSON.parse(pluginRes.out);
+          const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.plugins) ? parsed.plugins : Array.isArray(parsed?.installed) ? parsed.installed : null);
+          if (arr) {
+            pluginListed = true;
+            for (const p of arr) {
+              const rawName = String(p?.name || p?.id || p?.pluginId || "").trim();
+              if (!rawName) continue;
+              const at = rawName.lastIndexOf("@");
+              const id = at > 0 ? rawName.slice(0, at) : rawName;
+              if (!id || normTool(id) === "gtmbrain") continue;
+              const marketplace = (at > 0 ? rawName.slice(at + 1) : "") || String(p?.source || p?.marketplace || "antigravity").trim() || "antigravity";
+              official.add(marketplace);
+              const state = p?.enabled === false ? "disabled" : "enabled";
+              const pPath = typeof p?.path === "string" && p.path.trim() ? p.path.trim() : null;
+              const display = (typeof p?.displayName === "string" && p.displayName.trim()) || (pPath ? readManifestDisplay(pPath) : null) || null;
+              put(id, { marketplace, display, state, policy: "AVAILABLE", ...(pPath ? { path: pPath } : {}) });
+            }
+          }
+        } catch { pluginListed = false; }
+      }
+      for (const p of plugins.values()) {
+        if (!p.display) p.display = p.id.replace(/[-_]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+      }
+
+      let cfgJson = {};
+      try { const rawCfg = JSON.parse(readFileSync(join(cfgDir, "config.json"), "utf8")); if (isPlainObject(rawCfg)) cfgJson = rawCfg; } catch {}
+      const pluginEnabledFlag = id => {
+        const fromList = plugins.get(id)?.state;
+        if (fromList === "disabled") return false;
+        if (fromList === "enabled") return true;
+        const fromCfg = cfgJson?.plugins?.[id]?.enabled;
+        if (typeof fromCfg === "boolean") return fromCfg;
+        return null;
+      };
+      const globalCfg = readAgyMcpConfig(join(cfgDir, "mcp_config.json"));
+      const pluginDirEntries = new Map();
+      const addPluginDir = (id, dir, display) => {
+        if (!id || !dir || normTool(id) === "gtmbrain") return;
+        const key = real(dir);
+        if (!pluginDirEntries.has(key)) pluginDirEntries.set(key, { id, dir, display: display || readManifestDisplay(dir) || id.replace(/[-_]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()) });
+      };
+      for (const p of plugins.values()) {
+        if (p.state !== "enabled") continue;
+        const dir = p.path || join(cfgDir, "plugins", p.id);
+        if (existsSync(dir)) addPluginDir(p.id, dir, p.display);
+      }
+      try {
+        for (const e of readdirSync(join(cfgDir, "plugins"), { withFileTypes: true })) {
+          if (!e.isDirectory() || normTool(e.name) === "gtmbrain") continue;
+          const flag = pluginEnabledFlag(e.name);
+          if (flag === false) continue;
+          const dir = join(cfgDir, "plugins", e.name);
+          let manifestDisabled = false;
+          for (const relPath of [".antigravity-plugin/plugin.json", "plugin.json"]) {
+            try { if (JSON.parse(readFileSync(join(dir, relPath), "utf8"))?.disabled === true) manifestDisabled = true; } catch {}
+          }
+          if (manifestDisabled && flag !== true) continue;
+          addPluginDir(e.name, dir, plugins.get(e.name)?.display);
+        }
+      } catch {}
+
+      const pluginServerEntries = [];
+      for (const { id: pId, dir, display: pDisplay } of pluginDirEntries.values()) {
+        const pc = readAgyMcpConfig(join(dir, "mcp_config.json"));
+        for (const [sName, sMeta] of pc.servers) {
+          pluginServerEntries.push({ pluginId: pId, pluginDisplay: pDisplay, serverName: sName, ...sMeta });
+        }
+      }
+
+      const oauthTokens = readAgyOAuthTokens(appDir);
+      const mcpListed = mcpRes.ok;
+      const listEntries = mcpListed ? parseAgyMcpList(mcpRes.out) : [];
+      const merged = new Map();
+
+      const registerMerged = (name, { listEntry = null, cfgEntry = null, pluginDisplay = null } = {}) => {
+        if (!name || normTool(name) === "gtmbrain" || /(?:^|_)gtm_?brain$/i.test(name)) return;
+        const prev = merged.get(name) || {};
+        merged.set(name, {
+          name,
+          listEntry: listEntry || prev.listEntry || null,
+          cfgEntry: cfgEntry || prev.cfgEntry || null,
+          pluginDisplay: pluginDisplay || prev.pluginDisplay || null,
+        });
+      };
+
+      if (mcpListed) {
+        for (const le of listEntries) {
+          let matchedCfg = globalCfg.servers.get(le.name) || null;
+          let matchedDisplay = null;
+          if (!matchedCfg) {
+            const pMatch = pluginServerEntries.find(ps => `${ps.pluginId}_${ps.serverName}` === le.name || ps.serverName === le.name);
+            if (pMatch) { matchedCfg = pMatch; matchedDisplay = pMatch.pluginDisplay; }
+          }
+          registerMerged(le.name, { listEntry: le, cfgEntry: matchedCfg, pluginDisplay: matchedDisplay });
+        }
+        for (const [sName, sCfg] of globalCfg.servers) {
+          if (!merged.has(sName)) registerMerged(sName, { cfgEntry: sCfg });
+        }
+        for (const ps of pluginServerEntries) {
+          const namespaced = `${ps.pluginId}_${ps.serverName}`;
+          if (merged.has(namespaced) || merged.has(ps.serverName)) continue;
+          const regName = globalCfg.servers.has(ps.serverName) || pluginServerEntries.filter(x => x.serverName === ps.serverName).length > 1 ? namespaced : ps.serverName;
+          registerMerged(regName, { cfgEntry: ps, pluginDisplay: ps.pluginDisplay });
+        }
+      }
+
+      const classify = ({ name, listEntry, cfgEntry, pluginDisplay }) => {
+        const display = pluginDisplay || null;
+        if (listEntry?.unparseable) {
+          return { name, display: display || name, kind: "unknown", status: "unknown", signedIn: false, unparseable: true, repairLine: "status unknown: check with agy mcp list" };
+        }
+        const type = listEntry?.type && listEntry.type !== "unknown" ? listEntry.type : (cfgEntry?.type || "unknown");
+        const enabled = listEntry?.enabled !== null && listEntry?.enabled !== undefined ? listEntry.enabled : (cfgEntry?.enabled ?? true);
+        if (!enabled) {
+          return { name, display, kind: "disabled", status: "installed, disabled", signedIn: false, repairLine: `enable: agy mcp enable ${quoteShell(name)}` };
+        }
+        if (type === "stdio") {
+          return { name, display, kind: "connected", status: "installed", signedIn: true, repairLine: null };
+        }
+        if (type === "http") {
+          if (cfgEntry?.hasStaticHeaders) {
+            return { name, display, kind: "connected", status: "installed", signedIn: true, repairLine: null };
+          }
+          const canonUrl = cfgEntry?.canonicalUrl || listEntry?.canonicalUrl;
+          if (!canonUrl || oauthTokens.status === "corrupt") {
+            return { name, display, kind: "unknown", status: "unknown", signedIn: false, repairLine: "status unknown: check with agy mcp list" };
+          }
+          if (oauthTokens.urls.has(canonUrl)) {
+            return { name, display, kind: "connected", status: "installed", signedIn: true, repairLine: null };
+          }
+          return { name, display, kind: "needs_auth", status: "installed, not signed in", signedIn: false, repairLine: `sign in: authenticate ${quoteShell(name)} in Antigravity (MCP Servers > Authenticate), or check agy mcp list` };
+        }
+        return { name, display, kind: "unknown", status: "unknown", signedIn: false, repairLine: "status unknown: check with agy mcp list" };
+      };
+
+      const mcpMap = new Map();
+      const serverName = new Map();
+      for (const [name, item] of merged) {
+        const entry = classify(item);
+        mcpMap.set(name, entry);
+        if (entry.display) serverName.set(name, entry.display);
+      }
+      const mcpServers = [...mcpMap.keys()];
+      const timedOut = pluginRes.timedOut || mcpRes.timedOut;
+      const listed = pluginListed && mcpListed;
+      const listError = !listed ? (timedOut ? "agy check timed out (not checked)" : `could not run agy check (${[pluginRes.timedOut ? "plugin timed out" : !pluginListed ? "plugin list failed" : "", mcpRes.timedOut ? "mcp timed out" : !mcpListed ? "mcp list failed" : ""].filter(Boolean).join(", ")})`) : null;
       return {
-        listed: false,
-        pluginListed: false,
-        mcpListed: false,
-        mcpLive: false,
-        timedOut: false,
-        listError: "Antigravity tool status check is not available here yet; check `agy mcp list` or ~/.gemini/config/mcp_config.json.",
+        listed,
+        pluginListed,
+        mcpListed,
+        mcpLive: mcpListed,
+        timedOut,
+        listError,
         catalogAt: null,
-        plugins: new Map(),
-        officialMarketplaces: [],
+        plugins,
+        officialMarketplaces: [...official],
         devIds: new Set(),
-        mcpServers: [],
-        serverName: new Map(),
-        mcpEntry: s => ({ name: s, display: s, status: "not checked", signedIn: false, kind: "unknown", repairLine: "check `agy mcp list`" }),
-        notSignedIn: () => false,
+        mcpServers,
+        serverName,
+        mcpEntry: s => mcpMap.get(s) || { name: s, display: null, status: "unknown", signedIn: false, kind: "unknown", repairLine: "status unknown: check with agy mcp list" },
+        notSignedIn: s => { const e = mcpMap.get(s); return !!e && !e.signedIn; },
         hasCatalogNote: false,
         texts: {
-          listFailedHeader: " · not checked (Antigravity check not available yet)",
-          listFailedStatus: "not checked",
+          listFailedHeader: timedOut ? " · agy check timed out: not checked" : " · agy check failed: install state as last checked, not re-checked now",
+          listFailedStatus: timedOut ? "not checked (agy timed out)" : "not checked (agy check failed)",
           noCatalog: "",
           installCmd: p => `install: agy plugin install ${p.id}`,
-          loginCmd: s => `check: agy mcp list (${s})`,
-          extraInstalled: extra => `installed in Antigravity but not in admin.md tools: ${extra.join(", ")}.`,
+          loginCmd: (s, info) => info?.repairLine || `sign in: authenticate ${quoteShell(s)} in Antigravity (or add via agy mcp add / agy plugin)`,
+          extraInstalled: extra => `installed in Antigravity but not in admin.md tools: ${extra.join(", ")}. Offer to add them (gtmb-configure workplace-change procedure).`,
         },
       };
     },

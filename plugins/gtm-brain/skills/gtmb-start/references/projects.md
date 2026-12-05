@@ -8,7 +8,7 @@ with a project tag and starting contexts. It does not import old chats or projec
 
 Use the verified brain and person from setup. Read their personal context for memories tagged
 `onboarding-projects`, and call `query` (projects) with `include_available: true`. Its `projects`
-are GTM Brain links; `available.projects` (also `codex.projects` on Codex; both Codex and Claude Code populate `available.projects`) are the host's existing projects, each with a title and
+are GTM Brain links; `available.projects` (also `codex.projects` on Codex; Codex, Claude Code, and Antigravity populate `available.projects`) are the host's existing projects, each with a title and
 folder paths. The catalog is read-only and can be partial or unavailable.
 An empty catalog is not evidence that the person has no projects.
 
@@ -67,7 +67,7 @@ create a context per project automatically.
 Follow [shared linking steps](../../gtmb-project/references/link.md) for the actual
 `link_project` calls, reusing the brain, capture consent and contexts. This onboarding batch
 explicitly skips that workflow's opening step: these projects already exist, and
-onboarding stays in this chat. Do not run `codex app` (Codex) or open a new `claude` session (Claude Code) for each selection.
+onboarding stays in this chat. Do not run `codex app` (Codex) or open a new `claude` (Claude Code) or `agy` (Antigravity) session for each selection.
 After each successful link, save its title and slug in the personal decision's follow-up
 memory. A failure leaves other successful links intact; record what still needs attention
 and resolve it or obtain an explicit defer before marking this step done.

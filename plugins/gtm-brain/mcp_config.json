@@ -12,9 +12,6 @@
         "query": {
           "eager": true
         },
-        "remember": {
-          "eager": true
-        },
         "ask_person": {
           "eager": true
         },

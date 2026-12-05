@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
+import { AGY_EAGER_TOOLS } from "../plugins/gtm-brain/lib/host.mjs";
 
 const root = new URL("../", import.meta.url);
 const check = process.argv.includes("--check");
@@ -64,9 +65,8 @@ outputs.set(".claude-plugin/marketplace.json", json({ name: "gtm-brain", owner: 
 
 // Antigravity installs the same plugin folder using .antigravity-plugin/plugin.json and root mcp_config.json.
 // Never declare hooks, never include CODEX_HOME, and never hardcode GTM_BRAIN_RUN or GTM_BRAIN_TOOLSET so
-// background/compile runs can pass them via child env. Only the 6 core entry tools are eager; the rest
-// stay lazy via call_mcp_tool under Antigravity's eager cap.
-const AGY_EAGER_TOOLS = ["query", "remember", "ask_person", "approve_change", "compile_facts", "document"];
+// background/compile runs can pass them via child env. The host adapter chooses which tools are eager. The rest
+// use call_mcp_tool.
 outputs.set("plugins/gtm-brain/.antigravity-plugin/plugin.json", json({
   name,
   version,

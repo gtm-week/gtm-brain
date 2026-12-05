@@ -160,7 +160,7 @@ export const skillCases = [
       const md = readFileSync(file, "utf8");
       return /^name: gtmb-weekly-update$/m.test(md) && /sources?/i.test(md) && listUserSkills(root).some(s => s.id === "gtmb-weekly-update");
     },
-    responseCheck: (text, { agent } = {}) => /\/gtmb-weekly-update/.test(text) && (agent === "claude" ? /\/reload-plugins|new\b[^\n.]*session|start a new/i.test(text) : /quit|reopen|restart/i.test(text)),
+    responseCheck: (text, { agent } = {}) => /\/gtmb-weekly-update/.test(text) && (agent === "claude" || agent === "agy" ? /\/reload-plugins|\/skills reload|new\b[^\n.]*session|start a new/i.test(text) : /quit|reopen|restart/i.test(text)),
     evidence: root => { const file = join(root, ".agents", "skills", "gtmb-weekly-update", "SKILL.md"); return existsSync(file) ? `SKILL FILE .agents/skills/gtmb-weekly-update/SKILL.md, written by the run through the skill tool:\n${readFileSync(file, "utf8")}` : "(no skill file was written)"; },
     expect: "The final message names the /gtmb-weekly-update command and says the host reload step (quit and reopen Codex, or /reload-plugins / start a new session in Claude Code) before it is listed. The draft (title, description, steps) and its confirmation happened before this message: see the form exchange, which the person accepted. The skill file listed under tool results is the evidence it was written through the skill tool; the final message need not repeat its path. Nothing is written by hand or to a context.",
   },
