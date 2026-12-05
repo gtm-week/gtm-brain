@@ -28,7 +28,7 @@ needed only if you later choose to share your own private company brain through 
 codex plugin marketplace add gtm-week/gtm-brain   # straight from GitHub (verified)
 codex plugin marketplace upgrade gtm-brain        # refresh an existing marketplace snapshot
 codex plugin add gtm-brain@gtm-brain
-codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.7
+codex plugin list | grep gtm-brain                                      # installed, enabled, 0.39.8
 ```
 
 The [install message](../README.md#1-install) runs these for you. The upgrade line refreshes a
@@ -88,7 +88,7 @@ new chat in Codex on the test folder (restart the app only if old skills linger)
 Set this once in your shell; the scripts below use it:
 
 ```bash
-export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.7
+export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.39.8
 ```
 
 In a chat the skills run as GTM Brain tools: you see "Remembering", "Searching the brain",
@@ -140,7 +140,7 @@ Setup, saving, briefs, questions, linked projects and APPROVE work as in Codex. 
 | --- | --- |
 | Dashboard | A link you open in your browser. Defaults to Anti Gravity in **Open with** (`antigravity://open?prompt=...`), or switch to Codex or Claude Code in the header |
 | Schedules | Option A (Antigravity Desktop): Automations -> This computer (`Run in background`) on the local brain folder (CLI `/schedule` runs only in open CLI sessions). Option B (Linux, CLI-only, or closed app): OS `cron` or `launchd` running `scheduled-run.sh` or `daily-run.mjs` with `GTM_BRAIN_HOST=agy`, resolved `PATH` (`~/.local/bin` plus Node's bin dir), and a private log path (never `/tmp`), shown for confirmation before install |
-| MCP tools | The 6 core entry tools (`query`, `remember`, `ask_person`, `approve_change`, `compile_facts`, `document`) load eagerly; remaining tools load lazily via `call_mcp_tool` |
+| MCP tools | Call visible native tools directly. The plugin declares `query`, `ask_person`, `approve_change`, `compile_facts`, and `document` eager. For deferred tools such as `remember`, use `call_mcp_tool` and the schema from the active server |
 | Your own skills | Kept in `.agents/skills` inside the brain |
 | A note's source | Names the conversation as `agy:<id>`; reopen it with `agy --resume <id>` |
 | Updates | Say "update GTM Brain" when it is offered, then start a new Antigravity session (troubleshooting: `agy plugin validate` and `agy plugin list --json`) |

@@ -247,6 +247,8 @@ test("AGY-2 AC4: agy --dry-run, call_mcp_tool/<plugin>_<server> normalization, p
   const { gtm_brain_eval: server } = JSON.parse(readFileSync(join(staged, "mcp_config.json"), "utf8")).mcpServers;
   assert.equal(server.env.ANTIGRAVITY_APP_DATA_DIR, outer);
   assert.equal(server.env.ANTIGRAVITY_CONFIG_DIR, outer);
+  const productionServer = JSON.parse(readFileSync(join(P, "mcp_config.json"), "utf8")).mcpServers.gtm_brain;
+  assert.deepEqual(server.tools, productionServer.tools, "the evaluation stages the same eager tools as production");
   assert.ok(existsSync(join(staged, "skills", "gtmb-todo", "SKILL.md")));
   assert.equal(existsSync(join(staged, "skills", "gtm-brain-add-file")), false);
   assert.equal(existsSync(join(brainDir, ".agents")), false);

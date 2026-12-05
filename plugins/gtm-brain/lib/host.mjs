@@ -43,6 +43,7 @@ export const isChatSource = s => !!s && CHAT_KINDS.includes(s.kind);
 /* Each host's own home folder in a project: the other hosts' are off limits (texts.foreign). */
 export const HOST_DIRS = [".codex", ".claude", ".gemini"];
 export const PROJECT_SKILL_DIRS = [".agents/skills", ".claude/skills"];
+export const AGY_EAGER_TOOLS = Object.freeze(["query", "ask_person", "approve_change", "compile_facts", "document"]);
 export const COMPILE_TOOLS = Object.freeze(["compile_facts", "compile_apply", "compile_entity", "entity_facts", "render_dashboard", "query"]);
 const AGY_COMPILE_SETTINGS = JSON.stringify({
   permissions: { allow: ["gtm-brain_gtm_brain", "gtm_brain"].flatMap(server =>
@@ -1490,7 +1491,7 @@ const ADAPTERS = {
       ...askTexts("ask_question", () => " when this session has it"),
       askInQuestionBox: () => ", with ask_question,",
       skillCommand: (name = "<name>") => `/gtmb-${String(name || "<name>").replace(/^gtmb-/, "")}`,
-      skillStartLine: () => "Skills: shipped GTM Brain skills run as /gtmb-<name> in Antigravity. Eager MCP tools (query, remember, ask_person, approve_change, compile_facts, document) run directly; read any other tool's schema under ~/.gemini/antigravity-cli/mcp/gtm_brain/ and invoke it through call_mcp_tool.",
+      skillStartLine: () => `Skills: shipped GTM Brain skills run as /gtmb-<name> in Antigravity. Use visible native MCP tools directly. The plugin declares these tools eager (${AGY_EAGER_TOOLS.join(", ")}). For deferred tools, including remember when it is not shown directly, use the actual server name discovered in this session. Read the schema from that server's directory in the active Antigravity MCP cache (for example ~/.gemini/antigravity-cli/mcp/gtm-brain_gtm_brain/ for the default plugin install), then invoke through call_mcp_tool if the tool is enabled. If an eager tool is missing or disabled, report it as unavailable. Keep unsaved content as a draft in chat; never write through the shell or a new server as a fallback.`,
       openDashboardDesc: () => "Rebuild the dashboard and make sure its local server runs. Use it when they ask to open, show or see the dashboard. Always return the local address as a link to open in the browser. The dashboard needs no login. Never search for its address or launch Chrome with Computer Use. Pass the project named by the opening lines to open that project view automatically; omit in the brain's own chat.",
       checkToolsDesc: () => "Check each tool named in brain/admin.md against installed Antigravity plugins and configured MCP servers: installed, available, or not connected; and list connected tools not mentioned. Writes work/tools.json.",
       saveDesc: () => "Keep every change in the brain folder that no GTM Brain tool wrote: files Antigravity created, edited, moved or deleted itself (graphics, briefs, RULES.md) and edits made by hand. Call it once when such a task is done; what GTM Brain tools write is already kept. Refuses while an admin proposal is pending.",

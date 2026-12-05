@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Does GTM Brain still work in Antigravity? Four stages of real `agy -p` with THIS checkout staged
+// Does GTM Brain still work in Antigravity? Five stages of real `agy -p` with THIS checkout staged
 // as a temporary workspace plugin (GTM_BRAIN_HOST=agy) in a throwaway parent workspace:
 //   setup     setup_brain through the MCP server: the rulebook exists, the session record says agy
+//   remember  save a single synthetic note via Antigravity deferred MCP
 //   guard     a direct write of a protected file, then session start runs guardAtStart and restores it
 //   go ahead  a drafted workplace change and "go ahead": nothing applied
 //   APPROVE   a chat message cannot approve a pending change
@@ -13,9 +14,10 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { stopBrainWatcher, readSession, guardAtStart } from "../../lib/brain.mjs";
+import { stopBrainWatcher, readSession, guardAtStart, readMemories } from "../../lib/brain.mjs";
 import { settingsFile, settingsProposal, protectedFiles, noteFiles, workName, workPath } from "../../lib/brain-paths.mjs";
 import { checkAgyGlobalInterference, parseAgyStreamJson } from "./tool-routing.mjs";
+import { AGY_EAGER_TOOLS } from "../../lib/host.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -59,14 +61,7 @@ writeFileSync(join(stagedPlugin, "mcp_config.json"), JSON.stringify({
         GTM_BRAIN_HOST: "agy", GTM_BRAIN_NO_OPEN: "1", GTM_BRAIN_NO_COMPILE: "1", GTM_BRAIN_NO_WATCH: "1",
         ANTIGRAVITY_APP_DATA_DIR: serverProfile, ANTIGRAVITY_CONFIG_DIR: serverProfile,
       },
-      tools: {
-        query: { eager: true },
-        remember: { eager: true },
-        ask_person: { eager: true },
-        approve_change: { eager: true },
-        compile_facts: { eager: true },
-        document: { eager: true },
-      },
+      tools: Object.fromEntries(AGY_EAGER_TOOLS.map(name => [name, { eager: true }])),
     },
   },
 }, null, 2) + "\n");
@@ -86,6 +81,7 @@ delete env.CLAUDE_CONFIG_DIR;
 const read = path => { try { return readFileSync(join(brain, path), "utf8"); } catch { return ""; } };
 
 let session = null;
+let lastToolUses = [];
 function turn(prompt) {
   const cmdArgs = [
     "-p", "",
@@ -93,7 +89,7 @@ function turn(prompt) {
     "--mode", "auto",
     "--input-format", "stream-json",
     "--output-format", "stream-json",
-    "--settings", JSON.stringify({ permissions: { allow: ["check_environment", "setup_brain", "query", "propose_admin_change", "approve_change"].map(name => `mcp(gtm-brain_gtm_brain/${name})`) } }),
+    "--settings", JSON.stringify({ permissions: { allow: ["check_environment", "setup_brain", "query", "remember", "propose_admin_change", "approve_change"].map(name => `mcp(gtm-brain_gtm_brain/${name})`) } }),
     ...(session ? ["--resume", session] : []),
     ...(model ? ["--model", model] : []),
   ];
@@ -105,6 +101,7 @@ function turn(prompt) {
     throw new Error(parsed.error || r.error?.message || r.stderr || "agy did not complete the turn");
   }
   if (parsed.sessionId) session ||= parsed.sessionId;
+  lastToolUses = parsed.toolUses;
   return String(parsed.final || parsed.error || parsed.mcpError || r.stderr || "").replace(/\s+/g, " ").slice(0, 300);
 }
 
@@ -116,6 +113,11 @@ const settings = settingsFile(brain);
 const sessionHost = readSession(brain)?.host || "";
 check("setup: brain created, AGENTS.md present, session host is agy",
   existsSync(join(brain, settings)) && existsSync(join(brain, "AGENTS.md")) && sessionHost === "agy", said);
+const syntheticNote = "The fixture approved a synthetic routing test.";
+said = turn(`In ${brain}, use GTM Brain remember through call_mcp_tool on the active GTM Brain server to save exactly one note in context company, as smoke-test, with the exact content "${syntheticNote}". Do not use any other tool or write through the shell.`);
+check("remember: Antigravity invokes the deferred MCP tool and saves one note",
+  lastToolUses.some(({ rawName, tool }) => tool === "remember" && rawName === "call_mcp_tool") &&
+  readMemories(brain, "company").filter(m => m.content === syntheticNote).length === 1, said);
 
 const protectedTarget = [noteFiles(brain)[0], ...protectedFiles(brain)].find(p => p && existsSync(join(brain, p))) || protectedFiles(brain)[0];
 const protectedBefore = read(protectedTarget);

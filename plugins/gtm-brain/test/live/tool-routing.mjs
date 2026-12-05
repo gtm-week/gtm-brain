@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import * as lib from "../../lib/brain.mjs";
+import { AGY_EAGER_TOOLS } from "../../lib/host.mjs";
 import { dailyRefreshPrompt } from '../../scripts/gtm-brain-schedule/daily-run.mjs';
 import { hubspotWriteCases } from './hubspot-write-cases.mjs';
 import { hubspotMetrics } from './hubspot-write-fixture.mjs';
@@ -94,14 +95,7 @@ export function stageAgyEvalPlugin(pluginRoot, workspaceDir, { proxyArgs = [], m
         command: process.execPath,
         args: proxyArgs,
         env: mcpEnv,
-        tools: {
-          query: { eager: true },
-          remember: { eager: true },
-          ask_person: { eager: true },
-          approve_change: { eager: true },
-          compile_facts: { eager: true },
-          document: { eager: true },
-        },
+        tools: Object.fromEntries(AGY_EAGER_TOOLS.map(name => [name, { eager: true }])),
       },
     },
   }, null, 2) + "\n");

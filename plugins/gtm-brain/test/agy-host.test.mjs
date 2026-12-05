@@ -112,7 +112,17 @@ test("AC1 & Privilege edge: Antigravity declarations, path guards, validate, and
   assert.equal(srv.env?.GTM_BRAIN_RUN, undefined);
   assert.equal(srv.env?.GTM_BRAIN_TOOLSET, undefined);
   const eager = Object.entries(srv.tools || {}).filter(([, v]) => v?.eager).map(([k]) => k).sort();
-  assert.deepEqual(eager, ["approve_change", "ask_person", "compile_facts", "document", "query", "remember"]);
+  assert.deepEqual(eager, ["approve_change", "ask_person", "compile_facts", "document", "query"]);
+  const guidance = host(agyEnv).texts.skillStartLine();
+  const listedEager = guidance.match(/declares these tools eager \(([^)]+)\)/)[1].split(", ").sort();
+  assert.deepEqual(listedEager, eager, "the startup directs every declared eager tool to its native call");
+  assert.match(guidance, /visible native MCP tools directly/);
+  assert.match(guidance, /deferred tools, including remember when it is not shown directly/);
+  assert.match(guidance, /actual server name discovered in this session/);
+  assert.match(guidance, /antigravity-cli\/mcp\/gtm-brain_gtm_brain\/ for the default plugin install/);
+  assert.doesNotMatch(guidance, /antigravity-cli\/mcp\/gtm_brain\//);
+  assert.match(guidance, /missing or disabled, report it as unavailable/);
+  assert.match(guidance, /never write through the shell or a new server as a fallback/);
 
   assert.ok(HOST_DIRS.includes(".gemini"));
   assert.ok(ROOT_KEEP.includes("GEMINI.md"));
@@ -211,6 +221,7 @@ test("AC2a: hostId, remember source, rulebookLoaded, opening call_mcp_tool survi
   const opening = statusCall.result.content.map(c => c.text).join("\n");
   assert.match(opening, /\/gtmb-/);
   assert.match(opening, /call_mcp_tool/);
+  assert.ok(opening.includes(host(agyEnv).texts.skillStartLine()), "the complete routing guidance reaches the chat");
   assert.match(opening, /agy --resume/);
   assert.match(opening, /Files under \.codex belong to Codex and files under \.claude belong to Claude/);
   assert.doesNotMatch(opening, /codex:\/\//);
