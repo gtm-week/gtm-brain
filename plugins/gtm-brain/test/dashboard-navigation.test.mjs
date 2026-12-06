@@ -282,7 +282,7 @@ test('dashboard chat links follow the selected agent and preserve the project fo
  const D=fixture();D.projects=[{slug:'research',title:'Research',path:'/tmp/Research',contexts:['market'],loaded:['market'],pointer:true}];
  const p=page(D,{route:'#view=home&project=research',saved:new Map([['gtm-brain-agent','claude']])});
  const claude=new URL(p.run('chatDraft().href'));
- assert.equal(claude.protocol,'claude-cli:');assert.equal(claude.searchParams.get('cwd'),'/tmp/Research');assert.match(claude.searchParams.get('q'),/GTM Brain/);
+ assert.equal(claude.protocol,'claude:');assert.equal(claude.hostname,'code');assert.equal(claude.pathname,'/new');assert.match(claude.searchParams.get('q'),/^In \/tmp\/Research: .*GTM Brain/s);assert.equal(claude.searchParams.has('cwd'),false);
  const chooser=p.node('#agent-picker');chooser.value='codex';p.listeners.change.forEach(fn=>fn({target:chooser}));
  assert.equal(p.run('activeAgent'),'codex');
 });
@@ -445,7 +445,7 @@ test(`contexts show no in-use label and open the one with the newest note`,()=>{
  assert.equal(p.run('D.loaded.join(",")'),'market');
 });
 
-test('AC2: host=claude defaults #agent-picker, emits claude-cli:// links with notice, overrides via sessionStorage, and refreshPage respects docDirty()',t=>{
+test('AC2: host=claude defaults #agent-picker, emits Claude Desktop links with full copyable handoff, overrides via sessionStorage, and refreshPage respects docDirty()',t=>{
  const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
  const outer=mkdtempSync(join(tmpdir(),'gtm-parity3-ac2-')),root=join(outer,'brain'),codexHome=join(outer,'codex');
  mkdirSync(root);mkdirSync(codexHome);
@@ -471,11 +471,16 @@ test('AC2: host=claude defaults #agent-picker, emits claude-cli:// links with no
  const pc=page(claudeData);
  assert.equal(pc.run('activeAgent'),'claude');
  assert.equal(pc.node('#agent-picker').value,'claude');
- assert.equal(new URL(pc.run('chatDraft().href')).protocol,'claude-cli:');
- assert.equal(new URL(pc.run('chatDraft().href')).searchParams.get('cwd'),claudeData.brain);
- const notice=pc.node('#codex-notice');
- pc.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='a[href^="claude-cli:"]'?{href:'claude-cli://open?q=hi&cwd=x'}:null}}));
- assert.equal(notice.hidden,false);assert.match(notice.textContent,/Opening Claude Code/);
+ assert.equal(new URL(pc.run('chatDraft().href')).protocol,'claude:');
+ const href=pc.run('chatDraft().href');
+ assert.ok(new URL(href).searchParams.get('q').startsWith('In '+claudeData.brain+': '));
+ let prevented=false;
+ pc.listeners.click.forEach(fn=>fn({preventDefault:()=>{prevented=true},target:{closest:sel=>sel==='a[href^="claude:"]'?{href}:null}}));
+ assert.equal(prevented,false);assert.equal(pc.node('#claude-handoff-notice').hidden,false);
+ pc.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='#claude-handoff-view'?{}:null}}));
+ assert.equal(pc.node('#claude-handoff').open,true);
+ assert.equal(pc.node('#claude-handoff-prompt').value,new URL(href).searchParams.get('q'));
+ assert.equal(new URL(pc.node('#claude-handoff-open').href).protocol,'claude:');
  assert.equal(page(codexData).run('activeAgent'),'codex');
  assert.equal(new URL(page(codexData).run('chatDraft().href')).protocol,'codex:');
 
@@ -547,19 +552,59 @@ test('AC3: claude:<id> sources render copyable claude --resume with textarea fal
  assert.match(okStatus.textContent,/Copied/);assert.doesNotMatch(okStatus.textContent,/Codex/);
 });
 
-test('AC4: claude-cli://open links encode special chars accurately and clamp decoded q past 5,000 chars',()=>{
+test('AC4: Claude Desktop handoff preserves full special-character prompt and clamps only the launch URI',()=>{
  const p=page(fixture(),{saved:new Map([['gtm-brain-agent','claude']])});
  const special='Deal & margin #1\n"Quote" \'single\' Łódź 🚀';
  const u=new URL(p.run('agentLink('+JSON.stringify(special)+', "/tmp/a&b #1")'));
- assert.equal(u.protocol,'claude-cli:');
- assert.equal(u.searchParams.get('q'),special);
- assert.equal(u.searchParams.get('cwd'),'/tmp/a&b #1');
+ assert.equal(u.protocol,'claude:');
+ assert.equal(u.searchParams.get('q'),'In /tmp/a&b #1: '+special);
+ assert.equal(u.searchParams.has('cwd'),false);
  const longPrompt='a'.repeat(4956)+'🚀'+'b'.repeat(200);
  const longUrl=new URL(p.run('agentLink('+JSON.stringify(longPrompt)+')'));
- const decoded=longUrl.searchParams.get('q');
+ let prevented=false;
+ p.listeners.click.forEach(fn=>fn({preventDefault:()=>{prevented=true},target:{closest:sel=>sel==='a[href^="claude:"]'?{href:longUrl.href}:null}}));
+ assert.ok(prevented);assert.equal(p.node('#claude-handoff').open,true);
+ assert.equal(p.node('#claude-handoff-prompt').value,'In '+fixture().brain+': '+longPrompt);
+ const decoded=new URL(p.node('#claude-handoff-open').href).searchParams.get('q');
  assert.ok(decoded.length<=5000,`expected <= 5000 chars, got ${decoded.length}`);
  assert.match(decoded,/Shortened for Claude Desktop/);
+ const terminal=page(fixture(),{saved:new Map([['gtm-brain-agent','claude-cli']])});
+ const terminalUrl=new URL(terminal.run('agentLink('+JSON.stringify(special)+', "/tmp/a&b #1")'));
+ assert.equal(terminalUrl.protocol,'claude-cli:');
+ assert.equal(terminalUrl.searchParams.get('q'),special);
+ assert.equal(terminalUrl.searchParams.get('cwd'),'/tmp/a&b #1');
 });
+
+test('Claude Desktop prompt can be copied in full or selected manually when the clipboard is unavailable',async()=>{
+ const p=page(fixture(),{saved:new Map([['gtm-brain-agent','claude']])});
+ p.run('prepareClaudeHandoff(agentLink("Prepare for the meeting", "/tmp/Project & team"))');
+ const clickCopy=()=>Promise.all(p.listeners.click.map(fn=>fn({target:{closest:sel=>sel==='#claude-handoff-copy'?{}:null}})));
+ await clickCopy();
+ assert.equal(p.node('#claude-handoff-prompt').selected,true);
+ assert.match(p.node('#claude-handoff-status').textContent,/Select and copy/);
+ let copied='';
+ p.ui.navigator={clipboard:{writeText:async text=>{copied=text}}};
+ await clickCopy();
+ assert.equal(copied,'In /tmp/Project & team: Prepare for the meeting');
+ assert.match(p.node('#claude-handoff-status').textContent,/Copied/);
+});
+
+test('the complete Claude Desktop handoff survives dashboard revision refresh',()=>{
+ const D=fixture(),saved=new Map([['gtm-brain-agent','claude']]);
+ const p=page(D,{saved});
+ const href=p.run('agentLink("Prepare for the meeting", "/tmp/Project")');
+ p.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='a[href^="claude:"]'?{href}:null}}));
+ p.run('refreshPage()');
+ const restored=page(D,{saved});
+ assert.equal(restored.node('#claude-handoff-notice').hidden,false);
+ assert.equal(restored.node('#claude-handoff-prompt').value,'In /tmp/Project: Prepare for the meeting');
+ restored.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='#claude-handoff-view'?{}:null}}));
+ restored.run('refreshPage()');
+ const open=page(D,{saved});
+ assert.equal(open.node('#claude-handoff').open,true);
+ assert.equal(open.node('#claude-handoff-prompt').value,'In /tmp/Project: Prepare for the meeting');
+});
+
 
 test('AC5: activeAgent === "claude" leaves zero Codex action labels across template, dashboard-pillars, and single codex://threads/new in AGENTS',t=>{
  const P=new URL('..',import.meta.url).pathname.replace(/\/$/,'');
@@ -616,7 +661,7 @@ test('AGY-1 AC5: host=agy selects antigravity, emits clamped antigravity://open 
 
  const notice=p.node('#codex-notice');
  p.listeners.click.forEach(fn=>fn({target:{closest:sel=>sel==='a[href^="antigravity:"]'?{href:draftUrl.href}:null}}));
- assert.equal(notice.hidden,false);assert.match(notice.textContent,/Opening Anti Gravity/);
+ assert.equal(notice.hidden,false);assert.match(notice.textContent,/Opening Antigravity/);
 
  // 5,000-char clamp preserves surrogate pairs and adds marker
  const longPrompt='a'.repeat(4920)+'🚀'+'b'.repeat(200);
@@ -627,7 +672,7 @@ test('AGY-1 AC5: host=agy selects antigravity, emits clamped antigravity://open 
 
  // agy:<id> sources and threadHtml render copyable agy --resume with zero codex:// links and clipboard fallback
  const srcHtml=p.run('sourcesHtml([{kind:"agy",ref:"conv_abc-1"}])');
- assert.match(srcHtml,/Anti Gravity/);
+ assert.match(srcHtml,/Antigravity/);
  assert.match(srcHtml,/data-thread-copy="agy --resume conv_abc-1"/);
  assert.doesNotMatch(srcHtml,/codex:\/\//);
  assert.doesNotMatch(p.run('sourcesHtml([{kind:"agy",ref:"bad/../id"}])'),/agy --resume|data-thread-copy|codex:\/\//);

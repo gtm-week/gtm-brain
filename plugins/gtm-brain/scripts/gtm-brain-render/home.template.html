@@ -130,6 +130,7 @@ h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em}
 
 /* One contextual handoff, with no dashboard action or data mutation. */
 .codex-notice{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:101;max-width:calc(100vw - 32px);padding:10px 14px;background:var(--surface);border:1px solid var(--accent);border-radius:3px;box-shadow:4px 4px 0 #0006;font-size:13px}.codex-notice[hidden]{display:none}
+.claude-handoff{width:min(620px,calc(100% - 32px));padding:24px;background:var(--surface);color:var(--ink);border:1px solid var(--accent);border-radius:8px}.claude-handoff::backdrop{background:#0008}.claude-handoff textarea{display:block;width:100%;margin:8px 0;resize:vertical;font:inherit}.claude-handoff-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .context-menu{position:fixed;z-index:100;width:260px;max-width:calc(100vw - 16px);padding:6px;background:var(--surface);border:1px solid var(--rule);border-radius:3px;box-shadow:4px 4px 0 #0006}.context-menu[hidden]{display:none}.context-menu p{margin:5px 9px 8px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.context-menu a{display:flex;justify-content:space-between;gap:16px;padding:10px 9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;border-radius:2px}.context-menu a:hover,.context-menu a:focus{background:var(--accent-soft);color:var(--accent);outline:1px solid var(--accent)}
 
 .context-back{margin-bottom:18px}.attention-section{border-top:2px solid var(--amber);padding-top:16px}.attention-section>.section-heading h2,.attention-section>.section-heading .linkbtn,.attention-section>.view-more{color:var(--amber)}#h-recent{border-top:2px solid var(--accent);padding-top:16px}#h-recent>.section-heading h2{color:var(--accent)}.attention-section .question-card{padding:12px 0}.attention-section .question-card h3{font-size:14px;font-weight:500}.attention-section .question-meta{margin-bottom:0}.attention-section .view-more{margin-top:12px}
@@ -444,7 +445,7 @@ time.pl-when{white-space:nowrap;cursor:help;text-decoration:underline dotted var
 <body>
 <a class="skip-link" href="#main-content">Skip to content</a>
 <div class="app">
-<header class="app-header"><div class="header-inner"><div class="top"><div class="brand"><div class="brand-copy"><b id="brand-co"></b><span id="sub"></span></div></div><nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><label class="sr-only" for="gq">Search this brain</label><input id="gq" class="gq" type="search" placeholder="Search people, notes, documents" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gq-results"><kbd aria-hidden="true">/</kbd><div class="gq-pop" id="gq-results" role="listbox" aria-label="Search results" hidden></div></div><div class="agent-switch"><label for="agent-picker">Open with</label><select id="agent-picker" aria-label="Choose the agent for dashboard actions"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="antigravity">Anti Gravity</option></select></div><span class="sync-status" id="brain-health" role="status"></span><button class="help-link" data-v="skills" aria-label="Help" title="Help: what you can ask your agent to do">?</button><button class="workspace-link" id="workspace-link" data-v="admin"><span class="ws-text">Settings</span></button></div><div class="project-picker" id="project-picker" hidden><label for="project-select" id="project-label"></label><div class="project-select-wrap"><select id="project-select"></select></div></div><nav class="subnav" id="subnav" aria-label="More" hidden></nav></div></header>
+<header class="app-header"><div class="header-inner"><div class="top"><div class="brand"><div class="brand-copy"><b id="brand-co"></b><span id="sub"></span></div></div><nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><label class="sr-only" for="gq">Search this brain</label><input id="gq" class="gq" type="search" placeholder="Search people, notes, documents" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="gq-results"><kbd aria-hidden="true">/</kbd><div class="gq-pop" id="gq-results" role="listbox" aria-label="Search results" hidden></div></div><div class="agent-switch"><label for="agent-picker">Open with</label><select id="agent-picker" aria-label="Choose the agent for dashboard actions"><option value="codex">Codex</option><option value="claude">Claude Desktop (Code)</option><option value="claude-cli">Claude Code (terminal)</option><option value="antigravity">Antigravity</option></select></div><span class="sync-status" id="brain-health" role="status"></span><button class="help-link" data-v="skills" aria-label="Help" title="Help: what you can ask your agent to do">?</button><button class="workspace-link" id="workspace-link" data-v="admin"><span class="ws-text">Settings</span></button></div><div class="project-picker" id="project-picker" hidden><label for="project-select" id="project-label"></label><div class="project-select-wrap"><select id="project-select"></select></div></div><nav class="subnav" id="subnav" aria-label="More" hidden></nav></div></header>
 <main class="main" id="main-content" tabindex="-1"><div class="view-toolbar"><button class="view-back" id="view-back" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg><span id="view-back-label">Back</span></button><div class="location" id="location" hidden></div><p class="chat-instruction" id="chat-instruction"></p></div>
 <p class="m" id="view-scope"></p>
 <div id="manual-edits" role="status"></div>
@@ -470,6 +471,15 @@ time.pl-when{white-space:nowrap;cursor:help;text-decoration:underline dotted var
 </main></div>
 
 <div id="codex-notice" class="codex-notice" role="status" aria-live="polite" hidden></div>
+<div id="claude-handoff-notice" class="codex-notice" role="status" hidden>Opening Claude Desktop. Choose the working folder in Desktop and review the prompt. <button type="button" id="claude-handoff-view">View or copy prompt</button> <button type="button" id="claude-handoff-dismiss" aria-label="Dismiss">×</button></div>
+<dialog id="claude-handoff" class="claude-handoff" aria-labelledby="claude-handoff-title">
+ <h2 id="claude-handoff-title">Open Claude Desktop (Code)</h2>
+ <p>Select the working folder named in the prompt when starting the session. If the prompt box is empty or incomplete, paste the full prompt below.</p>
+ <label for="claude-handoff-prompt">Prepared prompt</label>
+ <textarea id="claude-handoff-prompt" readonly rows="8"></textarea>
+ <p id="claude-handoff-status" role="status"></p>
+ <div class="claude-handoff-actions"><button type="button" id="claude-handoff-copy">Copy prompt</button><a id="claude-handoff-open" class="skill-open">Open Claude Desktop</a><button type="button" id="claude-handoff-close">Close</button></div>
+</dialog>
 <div class="context-menu" id="context-menu" role="menu" aria-label="Chat about this" hidden><p id="context-menu-target" aria-hidden="true"></p><a id="context-chat" role="menuitem" tabindex="-1">Chat about this <span aria-hidden="true">↗</span></a></div>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -485,8 +495,9 @@ const clampAgentPrompt=(prompt,tail=CLAUDE_TRUNCATED_TAIL)=>{
 };
 const AGENTS={
  codex:{hostId:"codex",label:"Codex",enabled:true,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"Codex's own skills (made with $skill-creator, in ~/.agents/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"codex://threads/new?path="+encodeURIComponent(cwd)+"&prompt="+encodeURIComponent(prompt)},
- claude:{hostId:"claude",label:"Claude Code",enabled:true,skillCmd:cmd=>"/gtm-brain:"+cmd,ownSkillsNote:"Claude Code's own skills (in ~/.claude/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"claude-cli://open?q="+encodeURIComponent(clampAgentPrompt(prompt,CLAUDE_TRUNCATED_TAIL))+"&cwd="+encodeURIComponent(cwd)},
- antigravity:{hostId:"agy",label:"Anti Gravity",enabled:true,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"Antigravity's own skills (in ~/.gemini/config/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"antigravity://open?prompt="+encodeURIComponent(clampAgentPrompt("In "+(cwd||D.brain)+": "+String(prompt||""),AGY_TRUNCATED_TAIL))}
+ claude:{hostId:"claude",label:"Claude Desktop (Code)",enabled:true,skillCmd:cmd=>"/gtm-brain:"+cmd,ownSkillsNote:"Claude Code's own skills (in ~/.claude/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"claude://code/new?q="+encodeURIComponent("In "+(cwd||D.brain)+": "+String(prompt||""))},
+ "claude-cli":{hostId:"claude",label:"Claude Code (terminal)",enabled:true,skillCmd:cmd=>"/gtm-brain:"+cmd,ownSkillsNote:"Claude Code's own skills (in ~/.claude/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"claude-cli://open?q="+encodeURIComponent(clampAgentPrompt(prompt,"\n\n[Shortened for Claude Code link limit]"))+"&cwd="+encodeURIComponent(cwd)},
+ antigravity:{hostId:"agy",label:"Antigravity",enabled:true,skillCmd:cmd=>"/"+cmd,ownSkillsNote:"Antigravity's own skills (in ~/.gemini/config/skills) are yours alone and are not listed here.",newChat:(prompt,cwd=D.brain)=>"antigravity://open?prompt="+encodeURIComponent(clampAgentPrompt("In "+(cwd||D.brain)+": "+String(prompt||""),AGY_TRUNCATED_TAIL))}
 };
 const agentForHost=host=>{const hit=Object.entries(AGENTS).find(([,cfg])=>cfg.enabled&&(cfg.hostId===host||(host==="antigravity"&&cfg.hostId==="agy")));return hit?hit[0]:"codex"};
 const agentStorageKey="gtm-brain-agent";let activeAgent=agentForHost(D.host);try{const saved=sessionStorage.getItem(agentStorageKey);if(AGENTS[saved]?.enabled)activeAgent=saved}catch{};
@@ -494,7 +505,7 @@ const activeAgentConfig=()=>AGENTS[activeAgent]||AGENTS.codex;const agentLabel=(
 const agentPicker=$("#agent-picker");if(agentPicker)agentPicker.value=activeAgent;
 if($("#cfg-sub"))$("#cfg-sub").textContent=`What ${agentLabel()} follows when it works for you: the rules for keeping notes, what the brain records about people and companies, and your base documents.`;
 if($("#wf-sub"))$("#wf-sub").textContent=`Repeatable jobs ${agentLabel()} runs for you, step by step, and the skills you can open in ${agentLabel()}: mentors, everyday work and setup.`;
-if($("#skills-sub"))$("#skills-sub").textContent=`Every task here opens a prepared message in ${agentLabel()}. Nothing is sent until you send it.`;
+if($("#skills-sub"))$("#skills-sub").textContent=`Every task here prepares a message for ${agentLabel()}. Nothing is sent until you send it.`;
 document.addEventListener("change",e=>{if(e.target?.id!=="agent-picker")return;const value=e.target.value;if(!AGENTS[value]?.enabled){e.target.value=activeAgent;return}activeAgent=value;try{sessionStorage.setItem(agentStorageKey,value)}catch{}if(typeof docDirty==="function"&&(docDirty()||docState?.saving)){docPendingRefresh=true;docNotice();return}if(typeof refreshPage==="function"){refreshing=true;refreshPage()}});
 const labelKind=k=>k;
 const summaryText=c=>c.summary;
@@ -595,7 +606,7 @@ const skillCard=s=>{const label=skillWritten(s)?"Update in "+agentLabel():"Open 
 document.addEventListener("click",e=>{const t=e.target;if(!t?.closest)return;
  const b=t.closest("[data-skill-group]");if(b){skillGroup=b.dataset.skillGroup;renderSkillLibrary($("#skill-search")?.value||"");return}
  if(t.closest("[data-skill-clear]")){const i=$("#skill-search");if(i){i.value="";i.focus?.()}skillGroup="all";renderSkillLibrary("")}});
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-skill-copy]');if(!b)return;const skill=dashboardSkills.find(s=>s.id===b.dataset.skillCopy);if(!skill)return;const prompt=skill.command+'\n\n'+skill.example,status=$('#copy-status-'+skill.id);try{await navigator.clipboard.writeText(prompt);status.textContent='Copied. Paste in '+agentLabel()+'.'}catch{status.innerHTML=`<label>${esc('Select and copy this prompt:')}<textarea readonly aria-label="${esc('Prompt to copy')}">${esc(prompt)}</textarea></label>`;status.querySelector('textarea')?.select()}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-skill-copy]');if(!b)return;const skill=dashboardSkills.find(s=>s.id===b.dataset.skillCopy);if(!skill)return;const prompt=activeAgent==='claude'?new URL(skillLink(skill)).searchParams.get('q'):skill.command+'\n\n'+skill.example,status=$('#copy-status-'+skill.id);try{await navigator.clipboard.writeText(prompt);status.textContent='Copied. Paste in '+agentLabel()+'.'}catch{status.innerHTML=`<label>${esc('Select and copy this prompt:')}<textarea readonly aria-label="${esc('Prompt to copy')}">${esc(prompt)}</textarea></label>`;status.querySelector('textarea')?.select()}});
 function renderSkillLibrary(query=""){
  if(!dashboardSkills.length)return;
  const q=String(query||"").trim(),matches=skillMatches(q),have=new Set(dashboardSkills.map(skillCat));
@@ -615,9 +626,9 @@ function renderSkills(){
  if(!dashboardSkills.length){$("#h-skills").innerHTML="";$("#pw-skills").innerHTML=`<section class="sec pl-card"><h2>${esc("Skills")}</h2><p class="m">${esc("The skill list is unavailable. Refresh the dashboard with your current GTM Brain plugin.")}</p></section>`;$("#admin-skills").innerHTML=`<h2>${esc("Skills")}</h2><p>${esc("The skill list is unavailable. Refresh the dashboard with your current GTM Brain plugin.")}</p>`;return}
  $("#h-skills").innerHTML="";
  /* Help is the short how-to; the skills themselves are listed once, in the Workflows tab */
- const steps=[["Pick a skill","Every card under Workflows, Skills, is work GTM Brain can take on for you. The mentors come first: each coaches you through one piece of GTM work with what this brain already knows."],["A "+agentLabel()+" chat opens","The request is already typed into a new conversation. Read it, and change it if you want."],["You press Send","Nothing runs until you do. Then the work happens and what it learns is recorded."]];
+ const steps=[["Pick a skill","Every card under Workflows, Skills, is work GTM Brain can take on for you. The mentors come first: each coaches you through one piece of GTM work with what this brain already knows."],["Open "+agentLabel(),activeAgent==="claude"?"Choose the working folder in Claude Desktop and paste the prepared prompt if needed.":"The request is already typed into a new conversation. Read it, and change it if you want."],["You press Send","Nothing runs until you do. Then the work happens and what it learns is recorded."]];
  $("#admin-skills").innerHTML=`<ol class="help-steps">${steps.map(([title,body],i)=>`<li><b>${i+1}</b><div><strong>${esc(title)}</strong><p>${esc(body)}</p></div></li>`).join("")}</ol><p class="entity-note">${esc("Three kinds of skills. Shipped with GTM Brain: they come with the plugin and update with it. Your skills: made with /gtmb-skill or installed from GitHub, kept in this brain, so teammates get them."+(activeAgentConfig().ownSkillsNote?" "+activeAgentConfig().ownSkillsNote:""))}</p><p class="help-go"><button type="button" class="skill-open" data-v="workflows" data-wf-part="skills">${esc(`Browse all ${dashboardSkills.length} skills`)}<span aria-hidden="true">→</span></button></p>`;
- $("#pw-skills").innerHTML=`<section class="sec pl-card sk-market" aria-labelledby="sk-title"><h2 id="sk-title">${esc("Skills")} <span class="pl-count">${dashboardSkills.length}</span></h2><p class="m">${esc(`Work ${agentLabel()} can take on for you. Mentors come first: each coaches you through one piece of GTM work with what this brain already holds. Opening a skill prepares a message in ${agentLabel()}; nothing happens until you send it.`)}</p><div class="sk-search"><label class="sk-label" for="skill-search">${esc("Search skills")}</label><div class="sk-search-row"><div class="explore-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="skill-search" type="search" autocomplete="off" placeholder="${esc("Name, command or task, for example voice")}" aria-describedby="skill-count"></div><button type="button" class="skill-copy" id="skill-clear" data-skill-clear hidden>${esc("Clear")}</button><span class="sk-count" id="skill-count" role="status" aria-live="polite"></span></div></div><div class="explore-filters sk-chips" id="skill-groups" role="group" aria-label="${esc("Skill categories")}"></div><div class="sk-grid" id="skill-results"></div></section>`;
+ $("#pw-skills").innerHTML=`<section class="sec pl-card sk-market" aria-labelledby="sk-title"><h2 id="sk-title">${esc("Skills")} <span class="pl-count">${dashboardSkills.length}</span></h2><p class="m">${esc(`Work ${agentLabel()} can take on for you. Mentors come first: each coaches you through one piece of GTM work with what this brain already holds. Opening a skill prepares a message for ${agentLabel()}; nothing happens until you send it.`)}</p><div class="sk-search"><label class="sk-label" for="skill-search">${esc("Search skills")}</label><div class="sk-search-row"><div class="explore-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="skill-search" type="search" autocomplete="off" placeholder="${esc("Name, command or task, for example voice")}" aria-describedby="skill-count"></div><button type="button" class="skill-copy" id="skill-clear" data-skill-clear hidden>${esc("Clear")}</button><span class="sk-count" id="skill-count" role="status" aria-live="polite"></span></div></div><div class="explore-filters sk-chips" id="skill-groups" role="group" aria-label="${esc("Skill categories")}"></div><div class="sk-grid" id="skill-results"></div></section>`;
  $("#skill-search").oninput=e=>{renderSkillLibrary(e.target.value);if(typeof publishRoute==="function")publishRoute(true)};renderSkillLibrary();
 }
 /* The Overview's one line to them, under Foundations. */
@@ -661,7 +672,7 @@ function sourceInfo(s){
  // The direct link kept on the entry (url) wins; an older entry may carry the link as its ref.
  let url=null;try{const parsed=new URL(typeof s.url==="string"&&s.url?s.url:ref);if(["https:","http:"].includes(parsed.protocol)&&!parsed.username&&!parsed.password)url=parsed}catch{}
  const host=url?.hostname||"";
- const provider=({gmail:"Gmail",attio:"Attio",hubspot:"HubSpot",granola:"Granola",codex:"Codex",claude:"Claude Code",agy:"Anti Gravity",slack:"Slack",notion:"Notion",linear:"Linear",user:"You",manual:"Manual",test:"Example"})[kind]||
+ const provider=({gmail:"Gmail",attio:"Attio",hubspot:"HubSpot",granola:"Granola",codex:"Codex",claude:"Claude Code",agy:"Antigravity",slack:"Slack",notion:"Notion",linear:"Linear",user:"You",manual:"Manual",test:"Example"})[kind]||
   (host==="mail.google.com"?"Gmail":host==="app.attio.com"?"Attio":/(^|\.)hubspot\.com$/.test(host)?"HubSpot":host.replace(/^www\./,"")||"Source");
  const entity=kind==="codex"||kind==="claude"||kind==="agy"?"":sourceEntity(s);
  const base=kind==="codex"?((D.threads||{})[ref]?.name||"Conversation"):
@@ -2759,11 +2770,37 @@ function showCodexNotice(label=agentLabel()){
  notice.textContent='Opening '+label+' with a prepared message. Press Send there.';
  notice.hidden=false;clearTimeout(codexNoticeTimer);codexNoticeTimer=setTimeout(()=>{notice.hidden=true},8000);
 }
-document.addEventListener('click',e=>{const hitCodex=e.target.closest?.('a[href^="codex:"]'),hitClaude=e.target.closest?.('a[href^="claude-cli:"]'),hitAgy=e.target.closest?.('a[href^="antigravity:"]');if(hitCodex||hitClaude||hitAgy)showCodexNotice(hitClaude?AGENTS.claude.label:hitAgy?AGENTS.antigravity.label:agentLabel())});
+function prepareClaudeHandoff(href){
+ const url=new URL(href),prompt=url.searchParams.get("q")||"";
+ $("#claude-handoff-prompt").value=prompt;
+ $("#claude-handoff-open").href="claude://code/new?q="+encodeURIComponent(clampAgentPrompt(prompt,CLAUDE_TRUNCATED_TAIL));
+ $("#claude-handoff-status").textContent="";
+ return prompt;
+}
+document.addEventListener("click",async e=>{
+ if(!e.target.closest?.("#claude-handoff-copy"))return;
+ const field=$("#claude-handoff-prompt"),status=$("#claude-handoff-status");
+ try{await navigator.clipboard.writeText(field.value);status.textContent="Copied. Paste into Claude Desktop if needed."}
+ catch{field.select();status.textContent="Select and copy the full prompt."}
+});
+document.addEventListener("click",e=>{
+ const hitCodex=e.target.closest?.('a[href^="codex:"]'),hitClaude=e.target.closest?.('a[href^="claude:"]'),hitTerminal=e.target.closest?.('a[href^="claude-cli:"]'),hitAgy=e.target.closest?.('a[href^="antigravity:"]');
+ if(e.target.closest?.("#claude-handoff-view")){$("#claude-handoff").showModal();return}
+ if(e.target.closest?.("#claude-handoff-close")){$("#claude-handoff").close();return}
+ if(e.target.closest?.("#claude-handoff-dismiss")){$("#claude-handoff-notice").hidden=true;return}
+ if(hitClaude&&hitClaude.id!=="claude-handoff-open"){
+  const prompt=prepareClaudeHandoff(hitClaude.href);
+  if(prompt.length>AGENT_QUERY_MAX){e.preventDefault();$("#claude-handoff").showModal()}
+  else $("#claude-handoff-notice").hidden=false;
+  return;
+ }
+ if(hitCodex||hitTerminal||hitAgy)showCodexNotice(hitTerminal?AGENTS["claude-cli"].label:hitAgy?AGENTS.antigravity.label:agentLabel());
+});
 if(typeof addEventListener==='function')addEventListener('blur',()=>{$('#codex-notice').hidden=true});
 function refreshPage(){
  const focused=document.activeElement;
- const state={contextDirectory,contextQuery,contextStatus,searchFilter,searchPage,searchReturn,skillQuery:$("#skill-search")?.value||"",skillGroup,view,projectSlug,chan,gq:$("#gq").value,q:$("#q").value,memoryKinds,memoryContexts,entFilter,entRelationship,entQ,entName,entContext,entPair,scroll:scrollY,
+ const handoffNotice=!$("#claude-handoff-notice").hidden,handoffOpen=$("#claude-handoff").open;
+ const state={claudeHandoff:activeAgent==="claude"&&(handoffNotice||handoffOpen)?{prompt:$("#claude-handoff-prompt").value,notice:handoffNotice,open:handoffOpen}:null,contextDirectory,contextQuery,contextStatus,searchFilter,searchPage,searchReturn,skillQuery:$("#skill-search")?.value||"",skillGroup,view,projectSlug,chan,gq:$("#gq").value,q:$("#q").value,memoryKinds,memoryContexts,entFilter,entRelationship,entQ,entName,entContext,entPair,scroll:scrollY,
   focus:focused.id|| (focused===$("#people-list input")?"entity-search":""),full:!$("#ch-pane .full")?.hidden,
   sources:[...document.querySelectorAll("[data-sources]")].filter(d=>d.open).map(d=>d.dataset.sources),
   details:[...document.querySelectorAll("details:not(.sources)")].map(d=>d.open),exact:[...document.querySelectorAll(".changes")].map(d=>d.classList.contains("open"))};
@@ -2783,6 +2820,11 @@ try{const raw=sessionStorage.getItem(refreshKey);sessionStorage.removeItem(refre
  const full=$("#ch-pane .full");if(full)full.hidden=!st.full;
  const more=$("#ch-pane [data-more]");if(more&&st.full)more.textContent="less";
  const focus=st.focus==="entity-search"?$("#people-list input"):document.getElementById(st.focus);focus?.focus({preventScroll:true});
+ if(activeAgent==="claude"&&st.claudeHandoff){
+  prepareClaudeHandoff("claude://code/new?q="+encodeURIComponent(st.claudeHandoff.prompt));
+  $("#claude-handoff-notice").hidden=!st.claudeHandoff.notice;
+  if(st.claudeHandoff.open)$("#claude-handoff").showModal();
+ }
  requestAnimationFrame(()=>scrollTo(0,st.scroll||0));restoredRefresh=true;
 }}catch{}
 /* Browser Back and copied local links retain the knowledge being viewed. */

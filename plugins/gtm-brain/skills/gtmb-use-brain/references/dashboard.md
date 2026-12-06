@@ -77,7 +77,7 @@ saved preview. Open the dashboard when the person needs to browse beyond that pr
 The renderer and the server never write to `brain/`. The server serves files and revision
 notifications only. Search, filters, citations and expanding a proposed diff stay in the viewer.
 Chat about this and the skill links open `codex://threads/new` with an encoded absolute workspace
-folder (`path`) and prepared `prompt` on Codex, or `claude-cli://open?q=...&cwd=...` on Claude Code.
+folder (`path`) and prepared `prompt` on Codex. For Claude Code in Claude Desktop they open `claude://code/new` with a prepared prompt that names the working folder. Choose that folder in Desktop and review the prompt. The viewer offers the full prompt to copy if needed. Choose Claude Code (terminal) to open a CLI session with `claude-cli://open?q=...&cwd=...`.
 The person presses Send in chat to begin.
 Right-click an item anywhere in the viewer, or use Shift+F10 on a focused item, for the same
 Chat about this handoff scoped to that person, context, note or folder. The draft carries the
