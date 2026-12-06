@@ -6,7 +6,7 @@ process.env.GTM_BRAIN_NO_COMPILE = "1"; // Model runs are opt-in through test do
 // Unit tests for lib/brain.mjs, the format module. Run: node --test plugins/gtm-brain/test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -346,6 +346,43 @@ test("resolveThread: a codex thread id becomes a deep link with its name and pro
   assert.equal(here.url, "codex://threads/01a0-here"); assert.equal(here.name, "Pricing call prep"); assert.equal(here.foreign, false); assert.equal(here.originator, "codex_app");
   const elsewhere = lib.resolveThread("01a0-else", root, { codexHome: home });
   assert.equal(elsewhere.foreign, true, "another project's thread is marked"); assert.equal(elsewhere.originator, "codex_exec");
+});
+test("resolveThread reads long UTF-8 metadata without loading the rollout body", t => {
+  const root = brain(), id = "01a0-long-rollout";
+  const home = codexHome([{ id, name: "Long conversation", cwd: root, originator: "codex_app" }]);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const rollout = join(home, "sessions", "2026", "09", "09", `rollout-2026-09-09T08-00-00-${id}.jsonl`);
+  // Metadata is a real JSON line, with Unicode and a larger host instruction payload.
+  // A long body makes the old whole-file read exhaust the renderer's fixed heap.
+  const head = JSON.stringify({ type: "session_meta", payload: { cwd: root, originator: "codex_app", instructions: "ż".repeat(150_000) } });
+  writeFileSync(rollout, head + "\n");
+  const batch = (JSON.stringify({ type: "event_msg", payload: { text: "x".repeat(6_000) + "ż" } }) + "\n").repeat(128);
+  for (let n = 0; n < 96; n++) appendFileSync(rollout, batch);
+  const output = execFileSync(process.execPath, ["--max-old-space-size=160", "--max-semi-space-size=8", "--input-type=module", "-e", `
+    import { resolveThread } from ${JSON.stringify(new URL("../lib/brain.mjs", import.meta.url).href)};
+    const rendererData = new Array(4_000_000).fill("synthetic dashboard");
+    console.log(JSON.stringify(resolveThread(process.argv[1], process.argv[2], { codexHome: process.argv[3] })));
+    if (rendererData.length !== 4_000_000) process.exit(1);
+  `, id, root, home], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(output), {
+    id, url: `codex://threads/${id}`, name: "Long conversation", cwd: root, originator: "codex_app", foreign: false,
+  });
+});
+test("resolveThread tolerates malformed and unterminated rollout metadata", t => {
+  const root = brain(), id = "01a0-head";
+  const home = codexHome([{ id, name: "Indexed name", cwd: root }]);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const rollout = join(home, "sessions", "2026", "09", "09", `rollout-2026-09-09T08-00-00-${id}.jsonl`);
+  writeFileSync(rollout, JSON.stringify({ type: "session_meta", payload: { cwd: root, originator: "codex_exec" } }));
+  assert.equal(lib.resolveThread(id, root, { codexHome: home }).originator, "codex_exec");
+  const linkOnly = {
+    id, url: `codex://threads/${id}`, name: "Indexed name", cwd: null, originator: null, foreign: null,
+  };
+  writeFileSync(rollout, "not json\n");
+  assert.deepEqual(lib.resolveThread(id, root, { codexHome: home }), linkOnly);
+  // A pathological metadata line beyond the read budget must retain the basic link.
+  writeFileSync(rollout, JSON.stringify({ type: "session_meta", payload: { cwd: root, instructions: "x".repeat(4 * 1024 * 1024) } }) + "\n");
+  assert.deepEqual(lib.resolveThread(id, root, { codexHome: home }), linkOnly);
 });
 test("resolveThread: an unknown id or a missing Codex home still gives the link", () => {
   const root = brain();

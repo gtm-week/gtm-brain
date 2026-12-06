@@ -27,7 +27,7 @@ import { requestDashboardRefresh } from './dashboard-refresh.mjs';
 import { MEETING_FIELDS, validateMeetingEvidence, prepareMeetingMemory, duplicateMeetingMemory, meetingMetadata } from './meetings.mjs';
 export { meetingOverview, meetingCaptureStatus, meetingSourceSuggestions, validateMeetingEvidence, prepareMeetingMemory, meetingMetadata } from './meetings.mjs';
 import { validateCustomerEvidence, guardCustomerCorrection } from "./customers.mjs";
-import { host, hostId, HOST_DIRS } from "./host.mjs";
+import { host, hostId, HOST_DIRS, readSessionHead } from "./host.mjs";
 export { customerOverview, customerIdentity, validateCustomerEvidence, guardCustomerCorrection } from "./customers.mjs";
 import { validateRelationEvidence, guardRelationCorrection } from "./relations.mjs";
 import { readSchema, checkRelation, brainKinds, US } from "./schema.mjs";
@@ -1469,7 +1469,7 @@ export function resolveThread(id, root, { codexHome = process.env.CODEX_HOME || 
     const dir = join(codexHome, "sessions");
     const file = readdirSync(dir, { recursive: true }).find(f => String(f).endsWith(`-${id}.jsonl`));
     if (file) {
-      const head = readFileSync(join(dir, String(file)), "utf8").split("\n")[0];
+      const head = readSessionHead(join(dir, String(file))).split("\n", 1)[0];
       const meta = JSON.parse(head); const p = meta.type === "session_meta" ? meta.payload || {} : {};
       if (typeof p.cwd === "string") out.cwd = p.cwd;
       if (typeof p.originator === "string") out.originator = p.originator;

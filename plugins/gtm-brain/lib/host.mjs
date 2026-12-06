@@ -580,8 +580,9 @@ function newest(files, now = Date.now()) {
 
 /* ---------- the nightly capture pass (lib/capture.mjs): each host's chat files, its turns, its model run ----------
    Only the host's own session folder is read; capture.mjs keeps the chats whose folder is the brain's. */
-// The head of a file without reading all of it: a rollout can be many megabytes.
-function head(file, max = 4 * 1024 * 1024) {
+// A rollout can be many megabytes. Read its first chunk(s) through a newline,
+// bounded by the byte budget (4 MiB by default). Callers treat truncated JSON as unavailable.
+export function readSessionHead(file, max = 4 * 1024 * 1024) {
   let fd; try { fd = openSync(file, "r"); } catch { return ""; }
   try {
     const parts = []; let size = 0;
@@ -675,7 +676,7 @@ const ADAPTERS = {
       const days = [0, 1].map(n => new Date(Date.now() - n * 864e5)).map(d => join(home, "sessions", String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")));
       const want = real(cwd);
       const files = days.flatMap(dir => { try { return readdirSync(dir).filter(f => f.endsWith(".jsonl")).map(f => join(dir, f)); } catch { return []; } })
-        .filter(f => { try { const p = JSON.parse(readFileSync(f, "utf8").split("\n", 1)[0]).payload || {}; return typeof p.cwd === "string" && real(p.cwd) === want; } catch { return false; } });
+        .filter(f => { try { const p = JSON.parse(readSessionHead(f).split("\n", 1)[0]).payload || {}; return typeof p.cwd === "string" && real(p.cwd) === want; } catch { return false; } });
       return /-([0-9a-f-]{36})\.jsonl$/.exec(newest(files) || "")?.[1] || null;
     },
     // The person's last message in a chat, from its rollout file: what they typed, before the model reworded it.
@@ -701,7 +702,7 @@ const ADAPTERS = {
       chats(since, home = process.env.CODEX_HOME || join(homedir(), ".codex")) {
         const files = walkFiles(join(home, "sessions"), f => f.endsWith(".jsonl"));
         return changedSince(files, since).map(c => {
-          let p = {}; try { p = JSON.parse(head(c.file).split("\n", 1)[0]).payload || {}; } catch {}
+          let p = {}; try { p = JSON.parse(readSessionHead(c.file).split("\n", 1)[0]).payload || {}; } catch {}
           const id = /-([0-9a-f-]{36})\.jsonl$/.exec(c.file)?.[1];
           const own = p.source === "exec" || (p.source && typeof p.source === "object") || ["subagent", "automation"].includes(p.thread_source);
           return id && typeof p.cwd === "string" && !own ? { ...c, id, kind: "codex", cwd: real(p.cwd) } : null;
@@ -1037,7 +1038,7 @@ const ADAPTERS = {
         }
         return changed.map(c => {
           let cwd = null, entry = null;
-          for (const l of head(c.file, maxBytes).split("\n")) { try { const r = JSON.parse(l); if (typeof r.cwd === "string") { cwd = r.cwd; entry = r.entrypoint || null; break; } } catch {} }
+          for (const l of readSessionHead(c.file, maxBytes).split("\n")) { try { const r = JSON.parse(l); if (typeof r.cwd === "string") { cwd = r.cwd; entry = r.entrypoint || null; break; } } catch {} }
           return cwd && !/^sdk/.test(entry || "") ? { ...c, id: /([0-9a-f-]{36})\.jsonl$/.exec(c.file)[1], kind: "claude", cwd: real(cwd) } : null;
         }).filter(Boolean);
       },
