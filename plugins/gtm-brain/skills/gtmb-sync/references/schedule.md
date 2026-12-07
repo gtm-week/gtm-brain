@@ -3,7 +3,7 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-> For humans: the "dreaming" job. Once a night or once a week, Codex compiles every context that
+> For humans: the "dreaming" job. Once a night or once a week, the scheduled run compiles every context that
 > has new notes, rebuilds the dashboard, and saves. Monday morning the summaries are current.
 
 ## Daily source sync (recommended)
@@ -45,36 +45,44 @@ Use structured choices for cadence and timing only when they are still missing; 
 exact times and the person's timezone. Keep async question turns alive while waiting.
 A scheduled run never asks these questions; this applies only to interactive setup.
 
-## Compilation-only maintenance in the Codex app
+## Compilation-only maintenance in the desktop app (Option A)
 
 For a submitted summaries-only choice, configure this prompt through the host automation
-tool in the local brain project:
+tool in the local brain folder:
 
 ```
 Run the gtmb-sync skill as the scheduled run: compile every context and entity brief whose summary is behind with by: schedule, render the dashboard. Do nothing else.
 ```
 
 Timing: weekly, Sunday 20:00, or nightly at 06:00. Run it **in the local project** (not a
-background worktree), so it writes the real brain. The computer must be on and the app running
-at that time; if it was not, the task runs when the app is next open, and the next chat start
-kicks the background run for anything still waiting.
+background worktree), so it writes the real brain.
 
-## Option B: a system scheduler (no app needed, laptop on)
+- **Codex app**: open the brain project, **Scheduled tasks**, new task, "run in the local project".
+- **Claude Desktop**: open **Scheduled**, choose **New scheduled task** on the local brain folder with **Automatically approve**. Note: Claude Code CLI `/loop` and `CronCreate` are in-session only (they stop when the session exits), and Claude cloud scheduled tasks run on fresh clones without local brain files.
+- **Antigravity**: open **Automations -> This computer** (`Run in background`) on the local brain folder. Note: CLI `/schedule` runs only inside an open CLI session and stops when that session exits.
 
-[scheduled-run.sh](../../../scripts/gtm-brain-schedule/scheduled-run.sh) runs the same thing through `codex exec`:
+The computer must be on and the app running at that time; if it was not, the task runs when the
+app is next open, and the next chat start kicks the background run for anything still waiting.
+
+## Option B: a system scheduler (Linux, CLI-only, or closed app)
+
+[scheduled-run.sh](../../../scripts/gtm-brain-schedule/scheduled-run.sh) runs the same compilation through the active host CLI (`codex exec` on Codex, `claude -p --permission-mode dontAsk` on Claude Code when `GTM_BRAIN_HOST=claude`, or `agy -p "" --sandbox --disable-slash-commands --mode auto --input-format stream-json --output-format stream-json` on Antigravity when `GTM_BRAIN_HOST=agy`):
 
 ```
 bash "${PLUGIN_ROOT}/scripts/gtm-brain-schedule/scheduled-run.sh" /path/to/brain
 ```
 
-macOS `launchd` (weekly, Sunday 20:00): copy [launchd.plist.example](../../../scripts/gtm-brain-schedule/launchd.plist.example) to
-`~/Library/LaunchAgents/io.gtm-brain.compile.plist`, replace the brain folder (the newest installed version runs, so an update needs no edit), then
-`launchctl load ~/Library/LaunchAgents/io.gtm-brain.compile.plist`. Linux: a cron line
-`0 20 * * 0 bash <plugin>/scripts/gtm-brain-schedule/scheduled-run.sh /path/to/brain`.
+Show the exact entry below with the resolved `PATH` (`~/.local/bin` plus your Node binary directory) and a user-private log path (`$HOME/Library/Logs/gtm-brain-compile.log` or the brain's `.gtm-brain/compile.log` - never `/tmp/gtm-brain-compile.log`). Install or edit `crontab` / `LaunchAgents` only after explicit user confirmation (`questions.md`).
+
+- **macOS `launchd`** (nightly at 02:00 or weekly Sunday 20:00): copy [launchd.plist.example](../../../scripts/gtm-brain-schedule/launchd.plist.example) to
+  `~/Library/LaunchAgents/io.gtm-brain.compile.plist`, replace `<PLUGIN_ROOT>` and `/Users/YOU` (brain folder, `PATH`, and user-private log path), uncomment `GTM_BRAIN_HOST=claude` for Claude Code (or set `GTM_BRAIN_HOST=agy` for Antigravity), then run
+  `launchctl load ~/Library/LaunchAgents/io.gtm-brain.compile.plist`.
+- **Linux or macOS `cron`**: a line such as:
+  `0 20 * * 0 PATH="$HOME/.local/bin:<node-bin-dir>:/usr/local/bin:/usr/bin:/bin" GTM_BRAIN_HOST=claude /bin/bash <plugin>/scripts/gtm-brain-schedule/scheduled-run.sh /path/to/brain >> /path/to/brain/.gtm-brain/compile.log 2>&1` (use `GTM_BRAIN_HOST=claude` for Claude Code, `GTM_BRAIN_HOST=agy` for Antigravity, or omit `GTM_BRAIN_HOST` on Codex).
 
 ## Checking it ran
 
-`git log --oneline | head` shows `scheduled: compile ...`; `work/hooks.log` has a
+`git log --oneline | head` shows `scheduled: compile ...`; `work/hooks.log` (or `.gtm-brain/hooks.log`) has a
 `scheduled-run` line; the dashboard's "Needs attention" is empty.
 
 ## Daily refresh and compilation in one job
@@ -89,12 +97,12 @@ meeting_coverage separately per source after checking writes. Calendar failure d
 capture or compilation. Then follow gtmb-sync's compilation steps and render. No questions.
 ```
 
-For an existing system scheduler, the equivalent entry point is:
+For an existing system scheduler (or after explicit confirmation), the equivalent entry point is:
 
 ```sh
 node <plugin>/scripts/gtm-brain-schedule/daily-run.mjs /path/to/brain <confirmed-handle>
 ```
 
-The runner uses that host's existing Codex connector access and native permission settings.
+The runner uses that host's existing connector access (Codex, Claude Code with `GTM_BRAIN_HOST=claude`, or Antigravity with `GTM_BRAIN_HOST=agy`) and native permission settings so connected user connectors stay available.
 It does not install a scheduler or connect accounts. Without a submitted policy it only
 compiles saved evidence. Keep the existing scheduled-run.sh for compilation-only jobs.

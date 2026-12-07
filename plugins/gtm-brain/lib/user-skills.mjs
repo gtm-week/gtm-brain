@@ -47,23 +47,23 @@ export function validateSkill(root, { id, description, keys = [] }, { pluginRoot
   const shipped = shippedSkillIds(pluginRoot); if (shipped.includes(id.replace(/^gtm-(?:os|brain)-/, PREFIX))) return `${id} is a shipped GTM Brain skill; pick another name (taken: ${shipped.join(", ")})`;
   if (id.length > 64) return `${id} is longer than 64 characters`;
   const d = String(description || "").trim(); if (!d) return "a description is needed: one English sentence saying what the skill does and when it applies";
-  if (d.length > DESCRIPTION_MAX) return `the description is ${d.length} characters; at most ${DESCRIPTION_MAX} (it is what Codex lists in every chat)`;
-  const bad = keys.filter(k => !ALLOWED_FRONTMATTER.includes(k)); if (bad.length) return `frontmatter key not allowed by Codex: ${bad.join(", ")} (allowed: ${ALLOWED_FRONTMATTER.join(", ")})`;
+  if (d.length > DESCRIPTION_MAX) return host().texts.skillDescTooLong(d.length, DESCRIPTION_MAX);
+  const bad = keys.filter(k => !ALLOWED_FRONTMATTER.includes(k)); if (bad.length) return host().texts.skillBadFrontmatter(bad, ALLOWED_FRONTMATTER);
   return null;
 }
 
 export function renderSkillMd({ id, title, description, body, by, version }) {
   const created = new Date().toISOString().slice(0, 10);
-  return `---\nname: ${id}\ndescription: ${quote(description.trim())}\nmetadata:\n  short-description: ${quote(title)}\n  gtm-brain: ${quote(version || "")}\n  created: ${created}\n  by: ${quote(by || "")}\n---\n\n# GTM Brain skill: ${title}\n\n${HEADER_LINE}\n\n${String(body || "").trim()}\n`;
+  return `---\nname: ${id}\ndescription: ${quote(description.trim())}\nmetadata:\n  short-description: ${quote(title)}\n  gtm-brain: ${quote(version || "")}\n  created: ${created}\n  by: ${quote(by || "")}\n---\n\n# GTM Brain skill: ${title}\n\n${host().texts.skillHeaderLine()}\n\n${String(body || "").trim()}\n`;
 }
 export function renderOpenaiYaml({ title, description }) {
   return `interface:\n  display_name: ${quote("GTM Brain: " + title)}\n  short_description: ${quote(description.trim().slice(0, 80))}\n`;
 }
 
-/* Codex's own skills on this machine (~/.agents/skills): the person's alone, never seen or updated by GTM Brain.
+/* The host's own personal skills on this machine: the person's alone, never seen or updated by GTM Brain.
    Listed so "list my skills" can say which kind a skill is; nothing here reads or writes them. */
 export function personalSkillIds(home = process.env.HOME || homedir()) {
-  const dir = join(home, ".agents", "skills"); if (!existsSync(dir)) return [];
+  const dir = join(home, host().projectSkillsDir); if (!existsSync(dir)) return [];
   try { return readdirSync(dir).filter(id => !id.startsWith(".") && existsSync(join(dir, id, "SKILL.md"))).sort(); } catch { return []; }
 }
 
@@ -97,10 +97,17 @@ const insideBrain = (root, path) => {
   } catch { return false; }
 };
 const outsideProjects = root => readProjects(root).filter(p => !insideBrain(root, p.path) && existsSync(p.path));
-const linkPath = (projectPath, id) => join(projectPath, host().projectSkillsDir, id);
-const isOurLink = (path, root) => { try { return lstatSync(path).isSymbolicLink() && resolve(readlinkSync(path)).startsWith(skillsDir(root) + sep); } catch { return false; } };
-/* A linked folder is usually someone's code repo: the skill links are this machine's, never its
-   history, so each one is listed in that repo's own .git/info/exclude (local, uncommitted, shared by
+const lstatExists = p => { try { lstatSync(p); return true; } catch { return false; } };
+const isOurLink = (path, root) => {
+  try {
+    if (!lstatSync(path).isSymbolicLink()) return false;
+    const target = resolve(dirname(path), readlinkSync(path)), store = skillsDir(root);
+    if (target.startsWith(store + sep)) return true;
+    try { return target.startsWith(realpathSync(store) + sep); } catch { return false; }
+  } catch { return false; }
+};
+/* A linked folder or mirrored host skills dir may sit in a git repo: the skill links are this machine's,
+   never its history, so each one is listed in that repo's own .git/info/exclude (local, uncommitted, shared by
    its worktrees). Lines already there, by hand or by a pattern, are left alone. Never fails a link. */
 function excludeLink(path) {
   try {
@@ -114,16 +121,45 @@ function excludeLink(path) {
     writeFileSync(file, text === "" || text.endsWith("\n") ? text + line + "\n" : text + "\n" + line + "\n");
   } catch {}
 }
-function ensureLink(root, projectPath, id) {
-  const target = join(skillsDir(root), id), path = linkPath(projectPath, id);
-  if (isOurLink(path, root) && resolve(readlinkSync(path)) === target) { excludeLink(path); return false; }
+function ensureSkillLink(root, baseDir, id) {
+  const target = join(skillsDir(root), id), path = join(baseDir, id);
+  if (isOurLink(path, root) && resolve(dirname(path), readlinkSync(path)) === target) { excludeLink(path); return false; }
   if (isOurLink(path, root)) unlinkSync(path);
-  if (existsSync(path)) throw new Error(`${path} exists and is not a GTM Brain link`);
+  if (lstatExists(path)) throw new Error(`${path} exists and is not a GTM Brain link`);
   mkdirSync(dirname(path), { recursive: true }); symlinkSync(target, path, "dir"); excludeLink(path); return true;
 }
+function reconcileSkillDir(root, baseDir) {
+  const linked = [], removed = [], preserved = [];
+  for (const s of listUserSkills(root)) {
+    try { if (ensureSkillLink(root, baseDir, s.id)) linked.push(s.id); }
+    catch (e) { preserved.push({ id: s.id, path: join(baseDir, s.id), error: e.message }); }
+  }
+  if (existsSync(baseDir)) {
+    for (const id of readdirSync(baseDir)) {
+      const path = join(baseDir, id);
+      if (isOurLink(path, root) && !existsSync(join(skillsDir(root), id, "SKILL.md"))) { unlinkSync(path); removed.push(id); }
+      else if (!isOurLink(path, root) && !preserved.some(x => x.id === id)) preserved.push({ id, path, error: `${path} is not a GTM Brain link` });
+    }
+  }
+  return { linked, removed, preserved };
+}
+export function reconcileBrainSkills(root) {
+  const mirror = host().skills?.mirrorToDir;
+  if (!mirror) return { linked: [], removed: [], preserved: [] };
+  return reconcileSkillDir(root, join(root, mirror));
+}
+export function unlinkSkillFromBrain(root, id) {
+  const removed = [];
+  for (const dir of PROJECT_SKILL_DIRS) {
+    if (dir === SKILLS_DIR) continue;
+    const path = join(root, dir, id);
+    if (isOurLink(path, root)) { unlinkSync(path); removed.push(dir); }
+  }
+  return removed;
+}
 export function linkSkillIntoProjects(root, id) {
-  const linked = [], failed = [];
-  for (const p of outsideProjects(root)) { try { ensureLink(root, p.path, id); linked.push(p.slug); } catch (e) { failed.push({ slug: p.slug, error: e.message }); } }
+  const linked = [], failed = [], dir = host().projectSkillsDir;
+  for (const p of outsideProjects(root)) { try { ensureSkillLink(root, join(p.path, dir), id); linked.push(p.slug); } catch (e) { failed.push({ slug: p.slug, error: e.message }); } }
   return { linked, failed };
 }
 export function unlinkSkillFromProjects(root, id) {
@@ -144,9 +180,6 @@ export function removeProjectSkillLinks(root, path) {
 /* One project brought up to date: every brain skill linked, every dangling GTM Brain link gone. */
 export function reconcileProjectSkills(root, slug) {
   const p = outsideProjects(root).find(x => x.slug === slug); if (!p || !existsSync(p.path)) return { linked: [], removed: [] };
-  const linked = [], removed = [];
-  for (const s of listUserSkills(root)) { try { if (ensureLink(root, p.path, s.id)) linked.push(s.id); } catch {} }
-  const dir = join(p.path, host().projectSkillsDir);
-  if (existsSync(dir)) for (const id of readdirSync(dir)) { const path = join(dir, id); if (isOurLink(path, root) && !existsSync(join(skillsDir(root), id, "SKILL.md"))) { unlinkSync(path); removed.push(id); } }
+  const { linked, removed } = reconcileSkillDir(root, join(p.path, host().projectSkillsDir));
   return { linked, removed };
 }

@@ -1,6 +1,6 @@
 # Writing a skill body
 
-The body is what another Codex chat reads after choosing the skill. Codex is already capable;
+The body is what another Codex chat, Claude Code session, or Antigravity session reads after choosing the skill. The assistant is already capable;
 put in only what changes its decisions.
 
 - Start from the steps that were actually run. Name the connector the way `check_tools`
@@ -19,9 +19,9 @@ put in only what changes its decisions.
 - Never restate the brain's rulebook, the question policy or the Computer Use policy: every
   chat already has them.
 - Description: one English sentence, what it does and when it applies, at most 200 characters.
-  It is what Codex lists in every chat, so it is the whole cost of the skill until it is used.
+  It is what the assistant lists in every chat, so it is the whole cost of the skill until it is used.
   A boundary belongs there only when a likely request would be misrouted without it.
 - Frontmatter keys are only `name`, `description`, `metadata` (and `license`, `allowed-tools`
-  when needed); the tool refuses anything else, as Codex would.
+  when needed); the tool refuses anything else, as the host would.
 - Title in the person's language is fine; the id is derived from it, so short titles make
   short commands.

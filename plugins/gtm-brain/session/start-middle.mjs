@@ -39,6 +39,7 @@ const parts = [
   async () => { const company = (await admin()).company || ""; say(`brain: ${basename(root)}${company ? ` (${company})` : ""} at ${root}  ·  admin: ${settings} (always loaded)`); },
   async () => { if (/"ok": *false/.test(read(join(W, "push.json"))) || /"status": *"conflict"/.test(read(join(W, "teammates.json")))) say((await l()).syncNotice(root)); },
   async () => say(h.texts.chats()),
+  async () => say(h.texts.skillStartLine?.()),
   async () => say(h.texts.foreign()),
   async () => { if (!h.rulebookLoaded(rulesDir)) say(h.texts.rulebook(root)); },
   async () => { const b = await l(); say(b.layoutStartLine(root)); say(b.ownerStartLine(root)); },

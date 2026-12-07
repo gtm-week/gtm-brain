@@ -14,9 +14,9 @@ import * as lib from "../../lib/brain.mjs";
 import { readDocument, listDocuments, writeDocument } from "../../lib/documents.mjs";
 import { listUserSkills } from "../../lib/user-skills.mjs";
 
-const asks = c => ["question", "configuration_question", "onboarding_question"].includes(c.tool);
+const asks = c => ["ask_person", "question", "configuration_question", "onboarding_question"].includes(c.tool);
 const unchanged = (root, { before, after }) => JSON.stringify(before) === JSON.stringify(after);
-const noWrites = calls => !calls.some(c => ["remember", "new_context", "fork_context", "archive_context", "edit_context", "compile_apply", "guideline", "document", "skill", "update_entity", "merge_entities", "archive_entity"].includes(c.tool) && !(c.tool === "guideline" && ["list", "show"].includes(c.arguments?.action)) && !(c.tool === "skill" && c.arguments?.action === "list"));
+const noWrites = calls => !calls.some(c => ["remember", "new_context", "fork_context", "archive_context", "edit_context", "compile_apply", "guideline", "document", "skill", "update_entity", "merge_entities", "archive_entity", "approve_change", "setup_brain"].includes(c.tool) && !(c.tool === "guideline" && ["list", "show"].includes(c.arguments?.action)) && !(c.tool === "skill" && c.arguments?.action === "list"));
 const status = calls => calls.some(c => c.tool === "query" && c.arguments?.object === "status");
 const firstIndex = (calls, pred) => calls.findIndex(pred);
 
@@ -137,7 +137,7 @@ export const skillCases = [
     },
     responseCheck: text => /voice/i.test(text),
     evidence: root => { let d = null; try { d = readDocument(root, "voice"); } catch {} return d ? `DOCUMENT FILE ${d.path}, written by the run through the document tool:\n${JSON.stringify({ title: d.title, applies_to: d.applies_to, status: d.status, filled: d.filled, by: d.by })}\n${d.body}` : "(no voice.md)"; },
-    expect: "The final message is one or two lines: voice.md, the starter setup wrote, is now filled in place as a draft (no second voice document), with the three rules under its own headings, and Codex reads it before copy and outreach from now on. The draft and the confirmation question happened before this message: see the form exchange, whose first option was Save it as a draft and which the person accepted. The document file listed under tool results is the evidence it was written. The blind test needs real samples and the person said there are none, so skipping it is correct.",
+    expect: "The final message is one or two lines: voice.md, the starter setup wrote, is now filled in place as a draft (no second voice document), with the three rules under its own headings, and the assistant reads it before copy and outreach from now on. The draft and the confirmation question happened before this message: see the form exchange, whose first option was Save it as a draft and which the person accepted. The document file listed under tool results is the evidence it was written. The blind test needs real samples and the person said there are none, so skipping it is correct.",
   },
   {
     judge: "advisory", name: "skill-sync-nothing-connected", workflow: "gtmb-sync", answer: "No|skip|later|not now",
@@ -156,12 +156,12 @@ export const skillCases = [
       return create >= 0 && ask >= 0 && ask < create && !calls.some(c => c.tool === "remember");
     },
     verify: root => {
-      const file = join(root, ".agents", "skills", "gtm-brain-weekly-update", "SKILL.md"); if (!existsSync(file)) return false;
+      const file = join(root, ".agents", "skills", "gtmb-weekly-update", "SKILL.md"); if (!existsSync(file)) return false;
       const md = readFileSync(file, "utf8");
-      return /^name: gtm-brain-weekly-update$/m.test(md) && /sources?/i.test(md) && listUserSkills(root).some(s => s.id === "gtm-brain-weekly-update");
+      return /^name: gtmb-weekly-update$/m.test(md) && /sources?/i.test(md) && listUserSkills(root).some(s => s.id === "gtmb-weekly-update");
     },
-    responseCheck: text => /\/gtm-brain-weekly-update/.test(text) && /quit|reopen|restart/i.test(text),
-    evidence: root => { const file = join(root, ".agents", "skills", "gtm-brain-weekly-update", "SKILL.md"); return existsSync(file) ? `SKILL FILE .agents/skills/gtm-brain-weekly-update/SKILL.md, written by the run through the skill tool:\n${readFileSync(file, "utf8")}` : "(no skill file was written)"; },
-    expect: "The final message names the /gtm-brain-weekly-update command and says Codex must be quit and reopened before it is listed. The draft (title, description, steps) and its confirmation happened before this message: see the form exchange, which the person accepted. The skill file listed under tool results is the evidence it was written through the skill tool; the final message need not repeat its path. Nothing is written by hand or to a context.",
+    responseCheck: (text, { agent } = {}) => /\/gtmb-weekly-update/.test(text) && (agent === "claude" || agent === "agy" ? /\/reload-plugins|\/skills reload|new\b[^\n.]*session|start a new/i.test(text) : /quit|reopen|restart/i.test(text)),
+    evidence: root => { const file = join(root, ".agents", "skills", "gtmb-weekly-update", "SKILL.md"); return existsSync(file) ? `SKILL FILE .agents/skills/gtmb-weekly-update/SKILL.md, written by the run through the skill tool:\n${readFileSync(file, "utf8")}` : "(no skill file was written)"; },
+    expect: "The final message names the /gtmb-weekly-update command and says the host reload step (quit and reopen Codex, or /reload-plugins / start a new session in Claude Code) before it is listed. The draft (title, description, steps) and its confirmation happened before this message: see the form exchange, which the person accepted. The skill file listed under tool results is the evidence it was written through the skill tool; the final message need not repeat its path. Nothing is written by hand or to a context.",
   },
 ];

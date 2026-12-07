@@ -9,8 +9,10 @@ import { existsSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "node
 import { join, resolve, basename } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
+import { host } from "../../lib/host.mjs";
 const lib = await import(new URL("../../lib/brain.mjs", import.meta.url));
 const us = await import(new URL("../../lib/user-skills.mjs", import.meta.url));
+const h = host();
 const args = process.argv.slice(2); const root = resolve(args[0] && !args[0].startsWith("--") ? args.shift() : ".");
 if (!lib.isBrain(root)) { console.error("no brain here (brain/admin.md missing)."); process.exit(1); }
 const opt = {}; for (let i = 0; i < args.length; i++) if (args[i].startsWith("--")) { const k = args[i].slice(2), v = args[i + 1]; if (v === undefined || v.startsWith("--")) opt[k] = true; else { opt[k] = v; i++; } }
@@ -18,13 +20,19 @@ const refuse = why => { console.error(why); process.exit(2); };
 for (const flag of ["title", "description", "body", "by", "repo", "path", "ref", "remove"]) if (opt[flag] === true) refuse(`--${flag} needs a value`);
 const VERSION = (() => { try { return JSON.parse(readFileSync(new URL("../../.codex-plugin/plugin.json", import.meta.url), "utf8")).version; } catch { return ""; } })();
 const by = opt.by ? lib.teamHandle(root, String(opt.by)) : null; if (opt.by && !by) refuse(`"${opt.by}" is not in admin.md team`);
-const projectsSeeing = id => lib.readProjects(root).filter(p => { try { return existsSync(join(p.path, ".agents", "skills", id, "SKILL.md")); } catch { return false; } }).map(p => p.slug);
+const projectsSeeing = id => lib.readProjects(root).filter(p => { try { return existsSync(join(p.path, h.projectSkillsDir, id, "SKILL.md")); } catch { return false; } }).map(p => p.slug);
 const finish = (id, verb, message) => {
+  const mirror = verb === "removed" ? { removed: us.unlinkSkillFromBrain(root, id), preserved: [] } : us.reconcileBrainSkills(root);
   const { linked, failed } = verb === "removed" ? { linked: [], failed: [] } : us.linkSkillIntoProjects(root, id);
   const c = lib.commit(root, [join(".agents", "skills", id)], message);
   const where = linked.length ? ` · visible in ${linked.join(", ")}` : "";
-  const trouble = failed.length ? ` · not linked in ${failed.map(f => `${f.slug} (${f.error})`).join("; ")}` : "";
-  console.log(`${verb} ${id} (${c.note})${where}${trouble}. It shows in Codex as /${id} after the app is quit and reopened.`);
+  const preserved = (mirror.preserved || []).filter(p => p.id === id);
+  const issues = [
+    ...(failed.length ? [`not linked in ${failed.map(f => `${f.slug} (${f.error})`).join("; ")}`] : []),
+    ...(preserved.length ? [`not mirrored in ${preserved.map(p => p.error).join("; ")}`] : []),
+  ];
+  const trouble = issues.length ? ` · ${issues.join("; ")}` : "";
+  console.log(h.texts.skillDone({ verb, id, note: c.note, where, trouble }));
   lib.logActivity(root, "skill", `${verb} ${id}`); lib.rerender(root);
 };
 
@@ -49,24 +57,26 @@ if (opt.create) {
   const id = us.skillId(title), description = String(opt.description || "");
   const why = us.validateSkill(root, { id, description, keys: ["name", "description", "metadata"] }); if (why) refuse(why);
   if (existsSync(join(us.skillsDir(root), id))) refuse(`${id} already exists in this brain; remove it first or pick another title`);
-  if (!String(opt.body || "").trim()) refuse("--body is needed: the steps another Codex chat should follow");
+  if (!String(opt.body || "").trim()) refuse(h.texts.skillBodyNeeded());
   us.writeUserSkill(root, { id, title, description, body: String(opt.body), by, version: VERSION });
   finish(id, "created", `Added skill ${id}`); process.exit(0);
 }
 if (opt.remove) {
   const id = String(opt.remove); if (!existsSync(join(us.skillsDir(root), id, "SKILL.md"))) refuse(`no such skill ${id}; yours: ${us.listUserSkills(root).map(s => s.id).join(", ") || "none"}`);
-  us.unlinkSkillFromProjects(root, id); rmSync(join(us.skillsDir(root), id), { recursive: true, force: true });
+  us.unlinkSkillFromProjects(root, id); us.unlinkSkillFromBrain(root, id); rmSync(join(us.skillsDir(root), id), { recursive: true, force: true });
   finish(id, "removed", `Removed skill ${id}`); process.exit(0);
 }
 if (opt.list) {
-  // Three kinds, three groups: what the plugin ships, what this brain holds, what Codex keeps for this person alone.
+  const mirror = us.reconcileBrainSkills(root);
+  // Three kinds, three groups: what the plugin ships, what this brain holds, what the host keeps for this person alone.
   const yours = us.listUserSkills(root).map(s => ({ ...s, projects: projectsSeeing(s.id) })), plugin = us.shippedSkillIds(), personal = us.personalSkillIds();
-  if (opt.json) { console.log(JSON.stringify({ yours, plugin, personal }, null, 1)); process.exit(0); }
-  console.log(`Shipped with GTM Brain (updated with the plugin, not yours to edit): ${plugin.map(id => "/" + id).join(", ")}`);
-  console.log(`Yours, in this brain (.agents/skills; they travel with the brain and teammates get them):`);
+  if (opt.json) { console.log(JSON.stringify({ yours, plugin, personal, ...(mirror.preserved.length ? { preserved: mirror.preserved } : {}) }, null, 1)); process.exit(0); }
+  console.log(`Shipped with GTM Brain (updated with the plugin, not yours to edit): ${plugin.map(id => h.texts.skillCommand(id)).join(", ")}`);
+  console.log(h.texts.skillYoursHeader());
   if (!yours.length) console.log("  none yet. Say: make this a skill, or: add a skill.");
   for (const s of yours) console.log(`  • /${s.id} · ${s.title} · ${s.description}${s.by ? ` · by ${s.by}` : ""}${s.projects.length ? ` · also in ${s.projects.join(", ")}` : ""}`);
-  console.log(`Codex's own, on this machine (~/.agents/skills; yours alone, GTM Brain never sees or updates them): ${personal.length ? personal.join(", ") : "none"}`);
+  if (mirror.preserved.length) console.log(`  preserved (not overwritten): ${mirror.preserved.map(p => p.id).join(", ")}`);
+  console.log(h.texts.skillPersonalLine(personal));
   process.exit(0);
 }
 if (opt.install) {
@@ -75,12 +85,18 @@ if (opt.install) {
   const id = us.skillId(opt.title || basename(path)); const dest = join(us.skillsDir(root), id);
   if (existsSync(dest)) refuse(`${id} already exists in this brain; remove it first`);
   const why = us.validateSkill(root, { id, description: "pending", keys: [] }); if (why) refuse(why);
-  const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
-  const bundled = join(codexHome, "skills", ".system", "skill-installer", "scripts", "install-skill-from-github.py");
   try {
-    if (!process.env.GTM_BRAIN_SKILL_SOURCE && existsSync(bundled)) {
-      execFileSync("python3", [bundled, "--repo", repo, "--path", path, "--ref", ref, "--dest", us.skillsDir(root), "--name", id], { stdio: "pipe", encoding: "utf8" });
-    } else await fetchFolder(`${process.env.GTM_BRAIN_SKILL_SOURCE || "https://api.github.com"}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, dest);
+    if (h.skills.installer === "codex-bundled" && !process.env.GTM_BRAIN_SKILL_SOURCE) {
+      const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
+      const bundled = join(codexHome, "skills", ".system", "skill-installer", "scripts", "install-skill-from-github.py");
+      if (existsSync(bundled)) {
+        execFileSync("python3", [bundled, "--repo", repo, "--path", path, "--ref", ref, "--dest", us.skillsDir(root), "--name", id], { stdio: "pipe", encoding: "utf8" });
+      } else {
+        await fetchFolder(`https://api.github.com/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, dest);
+      }
+    } else {
+      await fetchFolder(`${process.env.GTM_BRAIN_SKILL_SOURCE || "https://api.github.com"}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, dest);
+    }
   } catch (e) { rmSync(dest, { recursive: true, force: true }); refuse(`could not fetch ${repo} ${path}@${ref}: ${String(e.stderr || e.message).trim().split("\n")[0]}`); }
   const file = join(dest, "SKILL.md"); if (!existsSync(file)) { rmSync(dest, { recursive: true, force: true }); refuse(`${repo} ${path} has no SKILL.md`); }
   const { fm, body } = us.readSkillFrontmatter(readFileSync(file, "utf8"));

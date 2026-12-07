@@ -1,6 +1,7 @@
 # gtm-brain brain. Derived files and machine-specific things stay out of git.
 work/
 .gtm-brain/
+.gemini/
 .obsidian/
 .DS_Store
 .env

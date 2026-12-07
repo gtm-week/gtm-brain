@@ -6,7 +6,7 @@ process.env.GTM_BRAIN_NO_COMPILE = "1";
 process.env.GTM_BRAIN_NO_COMMIT = "1";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -78,11 +78,6 @@ test("deal-health shows the newest 200 and counts the rest", () => {
   const lines = r.stdout.split("\n").filter(l => /^\[m_/.test(l));
   assert.equal(lines.length, 200);
   assert.match(r.stdout, /\n\d+ more: query memories with filters\.entities=\S+\n$/);
-});
-
-test("the compile run is offered query", () => {
-  const src = readFileSync(join(P, "server/server.mjs"), "utf8");
-  assert.match(src, /COMPILE_TOOLSET = new Set\(\[[^\]]*"query"/);
 });
 
 test("a summary run lists query next to the compile tools, and little else", () => {

@@ -8,7 +8,7 @@ here, inside ordinary brain work.
 A document is one Markdown file the work must follow, at the brain root (`strategy.md`) or in a
 folder the person names (`brand/voice.md`), with the `kind: document` marker in its frontmatter.
 Its first file moves it into a folder of its own name, beside the file (`strategy/strategy.md`,
-`brand/design-system/design-system.md`); a document alone in its folder owns the files there. Codex
+`brand/design-system/design-system.md`); a document alone in its folder owns the files there. The assistant
 reads a document in full before work of a kind it applies to and says which one it followed
 (rule 11). Everything goes through the `document` tool; never write these files by hand from a
 chat (the person may, in an editor: `save` keeps that).
@@ -51,7 +51,7 @@ An offering assessment already written can be adopted here without an interview.
    "Add it as a draft", "Change something". Nothing is written before that answer.
 6. Call `document` with `action: create`, `title`, `applies_to`, `body` (or `file`), `folder`
    when chosen, `status`, and the person's `by`.
-7. One line back: the title, its path, what it now governs, and that Codex reads it before that
+7. One line back: the title, its path, what it now governs, and that the assistant reads it before that
    kind of work. Nothing else is written: a document's content is never recorded as notes
    (rule 11), so no `remember` call follows. The strategic intake (`gtmb-strategy`) is the
    one workflow that also notes decisions, and it does that itself.
@@ -128,10 +128,10 @@ thing.
 
 The design system is `design-system.html` beside `design-system.md` (the `document` tool's `show` gives
 the Markdown's path; the page lies in the same folder). The page is the source for how things
-look and what people open; the Markdown is the short text version Codex reads before design
+look and what people open; the Markdown is the short text version the assistant reads before design
 work and lists the same tokens and rules in words. They are written together and kept in step:
 a change to one is made in the other in the same turn. "Fill in our design system", "make our
-design system page" and the dashboard's "Make the page with Codex" all run this.
+design system page" and the dashboard's "Make the page with Codex" (or "Make the page with Claude Code" on Claude Code) all run this.
 
 1. Sources. Read the website (the home page and one or two content pages: the colours, fonts,
    sizes and spacing actually used), the files in the `design-system/` folder (`action: files`)
@@ -164,8 +164,8 @@ design system page" and the dashboard's "Make the page with Codex" all run this.
    component rules, the logo and imagery rules, do and do not. One line near the top says the
    page is `design-system.html` beside it and the two are kept in step. No value appears in one
    and not the other.
-5. Show it before saving. Open the draft page for the person (in Codex: the file in the Codex
-   pane; say its path) and give the first lines of the Markdown. One question: "Save both"
+5. Show it before saving. Open the draft page for the person (in the Codex pane on Codex, or say
+   its path to open locally on Claude Code) and give the first lines of the Markdown. One question: "Save both"
    first, "Change something". Nothing is saved without the yes; on a change, edit the draft and
    show it again.
 6. On yes, save the page through the one writer, never a shell copy or a hand edit of the file:

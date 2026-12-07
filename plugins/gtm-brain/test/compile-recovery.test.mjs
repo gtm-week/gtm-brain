@@ -16,6 +16,8 @@ function fixture(t, data) {
  writeFileSync(join(root,'AGENTS.md'),'# Fixture');writeFileSync(join(root,'brain/admin.md'),'# Fixture');
  for(const file of ['background-compile.sh','compile-status.mjs','worker-lock.mjs','run-bounded.mjs','run-usage.mjs','run-args.mjs'])copyFileSync(join(plugin,'scripts/gtm-brain-compile',file),join(fake,'scripts/gtm-brain-compile',file));
  copyFileSync(join(plugin,'scripts/gtm-brain-schedule/scheduled-run.sh'),join(fake,'scripts/gtm-brain-schedule/scheduled-run.sh'));
+ copyFileSync(join(plugin,'lib/host.mjs'),join(fake,'lib/host.mjs'));
+ copyFileSync(join(plugin,'lib/plugin-source.mjs'),join(fake,'lib/plugin-source.mjs'));
  copyFileSync(join(plugin,'lib/process-lock.mjs'),join(fake,'lib/process-lock.mjs'));
  copyFileSync(join(plugin,'lib/brain-paths.mjs'),join(fake,'lib/brain-paths.mjs'));   // run-usage.mjs asks it for this computer's folder; it imports nothing itself
  copyFileSync(join(plugin,'session/resolve.sh'),join(fake,'session/resolve.sh'));   // the shell scripts ask it whether this is a brain

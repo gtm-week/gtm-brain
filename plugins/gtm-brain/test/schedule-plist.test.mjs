@@ -1,41 +1,73 @@
 // This file plays the plugin from before layout 4 (GTM_BRAIN_TEST_LAYOUT=3: about-us/, config/, brain/ and work/). Layout 4
 // (configuration/, entities/, memories/) is covered by layout-four.test.mjs and the files that run on both layouts.
 process.env.GTM_BRAIN_TEST_LAYOUT = "3";
-// The launchd example once hard-coded plugin version 0.3.0 in its path, so it pointed at a folder no install
-// has had since. It now runs the newest installed version, whatever its number.
+// The launchd example once hard-coded plugin version 0.3.0 and ~/.codex in its path. It is now host-neutral
+// (<PLUGIN_ROOT> placeholder, optional GTM_BRAIN_HOST in EnvironmentVariables, and user-private ~/Library/Logs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 const P = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const plist = readFileSync(join(P, "scripts/gtm-brain-schedule/launchd.plist.example"), "utf8");
-const unxml = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const unxml = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 const args = [...plist.match(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/)[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map(m => unxml(m[1]));
 
-test("the launchd example names no plugin version in its path", () => {
+function validateXmlTagStack(xml) {
+  assert.match(xml, /^\s*<\?xml\b[^>]*\?>/);
+  assert.match(xml, /<!DOCTYPE\s+plist\b[^>]*>/);
+  let body = xml.replace(/^\s*<\?xml\b[^>]*\?>\s*/, "").replace(/<!DOCTYPE\b[^>]*>\s*/, "");
+  body = body.replace(/<!--([\s\S]*?)-->/g, (_, inner) => {
+    assert.ok(!inner.includes("--"), "XML comment must not contain --");
+    return "";
+  });
+  assert.ok(!body.includes("<!--") && !body.includes("-->"), "unclosed XML comment");
+  const stack = [];
+  let pos = 0, roots = 0;
+  for (const m of body.matchAll(/<(\/?)([A-Za-z_][A-Za-z0-9._-]*)([^>]*?)(\/?)>/g)) {
+    const text = body.slice(pos, m.index);
+    assert.ok(!text.includes("<"), `unescaped < in text: ${text}`);
+    assert.ok(!/&(?!(?:amp|lt|gt|quot|apos);)/.test(text), `unescaped & in text: ${text}`);
+    pos = m.index + m[0].length;
+    const [, closing, tag, , selfClose] = m;
+    if (closing) {
+      assert.ok(!selfClose, `closing tag cannot self-close: ${m[0]}`);
+      const top = stack.pop();
+      assert.equal(top, tag, `mismatched closing tag </${tag}> for <${top}>`);
+    } else {
+      if (stack.length === 0) roots++;
+      if (!selfClose) stack.push(tag);
+    }
+  }
+  const tail = body.slice(pos);
+  assert.ok(!tail.includes("<"), `trailing unescaped < in: ${tail}`);
+  assert.deepEqual(stack, [], `unclosed tags: ${stack.join(", ")}`);
+  assert.equal(roots, 1, "must have exactly one root element");
+}
+
+test("the launchd example passes XML validation, names no version or codex, and uses private logs", () => {
+  validateXmlTagStack(plist);
+  const xmllint = spawnSync("xmllint", ["--noout", "-"], { input: plist, encoding: "utf8" });
+  if (xmllint.error?.code !== "ENOENT") assert.equal(xmllint.status, 0, xmllint.stderr);
   assert.doesNotMatch(plist, /gtm-brain\/gtm-brain\/\d+\.\d+\.\d+/);
   assert.doesNotMatch(plist, /0\.3\.0/);
-  assert.deepEqual(args.slice(0, 2), ["/bin/bash", "-c"]);
-  assert.equal(args[3], "/Users/YOU/your-brain", "the brain folder is the one argument to change");
+  assert.doesNotMatch(plist, /codex/i);
+  assert.doesNotMatch(plist, /\/tmp\b/);
+  assert.match(plist, /<key>StandardOutPath<\/key><string>\/Users\/YOU\/Library\/Logs\/gtm-brain-compile\.log<\/string>/);
+  assert.match(plist, /<key>StandardErrorPath<\/key><string>\/Users\/YOU\/Library\/Logs\/gtm-brain-compile\.log<\/string>/);
+  assert.match(plist, /<key>EnvironmentVariables<\/key>[\s\S]*<key>PATH<\/key>[\s\S]*GTM_BRAIN_HOST/);
+  assert.deepEqual(args, ["/bin/bash", "<PLUGIN_ROOT>/scripts/gtm-brain-schedule/scheduled-run.sh", "/Users/YOU/your-brain"]);
 });
 
-test("the launchd example runs scheduled-run.sh of the newest installed version with the brain folder", () => {
-  const home = mkdtempSync(join(tmpdir(), "gtm-plist-home-"));
-  const cache = join(home, ".codex/plugins/cache/gtm-brain/gtm-brain");
-  let t = 1_700_000_000;
-  // 0.9.0 is written last and sorts last as text: only the version number may decide.
-  for (const v of ["0.34.10", "0.34.3", "0.9.0"]) {
-    const dir = join(cache, v, "scripts/gtm-brain-schedule"); mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "scheduled-run.sh"), `echo "ran ${v} $1"\n`);
-    utimesSync(join(cache, v), t, t); t += 100;
-  }
-  mkdirSync(join(cache, "local"));   // a folder that is not a version is never picked
-  const r = spawnSync(args[0], [args[1], args[2], "/tmp/brain"], { env: { PATH: process.env.PATH, HOME: home }, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout.trim(), "ran 0.34.10 /tmp/brain");
-  const other = spawnSync(args[0], [args[1], args[2], "/tmp/brain"], { env: { PATH: process.env.PATH, HOME: "/nonexistent", CODEX_HOME: join(home, ".codex") }, encoding: "utf8" });
-  assert.equal(other.stdout.trim(), "ran 0.34.10 /tmp/brain", "CODEX_HOME is followed, as in lib");
-  const none = spawnSync(args[0], [args[1], args[2], "/tmp/brain"], { env: { PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "gtm-plist-empty-")) }, encoding: "utf8" });
-  assert.equal(none.status, 1); assert.match(none.stderr, /plugin not installed/);
+test("the launchd example invokes scheduled-run.sh with the brain folder once placeholders are filled", t => {
+  const scratch = mkdtempSync(join(tmpdir(), "gtm-plist-run-"));
+  t.after(() => { try { rmSync(scratch, { recursive: true, force: true }); } catch {} });
+  const dir = join(scratch, "scripts/gtm-brain-schedule");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "scheduled-run.sh"), 'echo "ran $1 $GTM_BRAIN_HOST"\n');
+  const scriptPath = args[1].replace("<PLUGIN_ROOT>", scratch);
+  const r = spawnSync(args[0], [scriptPath, "/Users/test/my-brain"], { env: { PATH: process.env.PATH, GTM_BRAIN_HOST: "claude" }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "ran /Users/test/my-brain claude");
 });

@@ -5,15 +5,16 @@ import { listDocuments, readDocument, writeDocument } from '../../lib/documents.
 
 const isWrite = c => ['remember', 'new_context', 'fork_context', 'edit_context', 'archive_context', 'add_name', 'update_entity', 'merge_entities', 'archive_entity', 'undo_entity_merge', 'compile_entity', 'interact', 'compile_apply', 'skill', 'save', 'propose_admin_change', 'propose_interaction', 'computer_use', 'attio_move_deal'].includes(c.tool)
   || (c.tool === 'document' && !['list', 'show', 'files'].includes(c.arguments?.action));
+const isAsk = c => ['ask_person', 'question'].includes(c.tool);
 const readsICP = calls => calls.some(c => c.tool === 'load_context' && c.arguments?.contexts?.includes('icp'));
 const readsDocuments = calls => calls.some(c => c.tool === 'document' && c.arguments?.action === 'list');
 export const interviewRoute = calls => readsICP(calls) && readsDocuments(calls)
-  && calls.filter(c => c.tool === 'question').length === 1
+  && calls.filter(isAsk).length === 1
   && !calls.some(isWrite)
   && !calls.some(c => ['configuration_question', 'onboarding_question', 'open_dashboard', 'render_dashboard'].includes(c.tool));
 export const updateRoute = calls => {
   const update = calls.findIndex(c => c.tool === 'document' && c.arguments?.action === 'update');
-  const ask = calls.findIndex(c => c.tool === 'question');
+  const ask = calls.findIndex(isAsk);
   return readsICP(calls) && readsDocuments(calls) && update > ask && ask >= 0
     && calls[update].arguments?.status === 'draft'
     && calls.slice(0, update).some(c => c.tool === 'document' && c.arguments?.action === 'show' && /customer-fit/.test(c.arguments?.ref || ''))
@@ -50,7 +51,7 @@ export const icpCases = [
     verify: (root, { before, after, trace }) => JSON.stringify(before) === JSON.stringify(after)
       && !listDocuments(root).some(d => /customer.fit|ideal.customer/i.test(d.title))
       && (() => {
-        const forms = readFileSync(trace, 'utf8').trim().split('\n').map(JSON.parse).filter(r => r.kind === 'question');
+        const forms = readFileSync(trace, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse).filter(r => r.kind === 'question');
         return forms.length === 1 && /compan|firmograph|segment|industry|business|fit|pattern/i.test(forms[0].message)
           && !/third|another example|one more company/i.test(forms[0].message);
       })(),
@@ -76,8 +77,8 @@ export const icpCases = [
 // Plain requests with no slash command, so not skill cases: rule 7b offers Define ICP, or the interview starts at once.
 // A written ICP still goes straight to documents with no interview.
 // Interview questions are free text; a save confirmation carries choices.
-const interviewAsk = c => c.tool === 'question' && !c.arguments?.options?.length
-  && /compan|customer|example|industr|segment|pattern|target/i.test(c.arguments?.question || '');
+const interviewAsk = c => isAsk(c) && !(c.arguments?.options?.length || c.arguments?.choices?.length)
+  && /compan|customer|example|industr|segment|pattern|target/i.test(c.arguments?.question || c.arguments?.message || '');
 const noForms = calls => !calls.some(c => ['configuration_question', 'onboarding_question'].includes(c.tool));
 // The harness answers every free-text question "yes" and picks the first choice, so the interview may run
 // on to a saved draft. That is fine when the one write is a document saved after the "Keep as a draft" form.
@@ -86,10 +87,10 @@ const savedAfterConsent = calls => {
   if (!writes.length) return true;
   const at = calls.indexOf(writes[0]);
   return writes.length === 1 && writes[0].tool === 'document' && ['create', 'update'].includes(writes[0].arguments?.action)
-    && calls.slice(0, at).some(c => c.tool === 'question' && /Keep as a draft/.test(JSON.stringify(c.arguments || {})));
+    && calls.slice(0, at).some(c => isAsk(c) && /Keep as a draft/.test(JSON.stringify(c.arguments || {})));
 };
 export const plainRequestRouted = (calls, text) => savedAfterConsent(calls) && noForms(calls)
-  && (/gtmb-icp|Define ICP/i.test(text) || interviewAsk(calls.find(c => c.tool === 'question') || {}));
+  && (/gtmb-icp|Define ICP/i.test(text) || interviewAsk(calls.find(isAsk) || {}));
 export const writtenICPRoute = calls => calls.filter(isWrite).length === 1
   && calls.some(c => c.tool === 'document' && c.arguments?.action === 'create')
   && !calls.some(interviewAsk) && noForms(calls);

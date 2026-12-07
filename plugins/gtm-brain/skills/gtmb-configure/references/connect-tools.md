@@ -3,9 +3,9 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 
-> For humans: you told setup which tools you use. This checks Codex can really reach them.
-> Each tool has an official Codex plugin; installing it is one command, then you sign in once.
-> Your sign-in is yours: it lives in your Codex, never in the brain.
+> For humans: you told setup which tools you use. This checks Codex, Claude Code, or Antigravity can really reach them.
+> Each tool has a plugin or MCP connector; installing or connecting it is one step, then you sign in once.
+> Your sign-in is yours: it lives in your Codex, Claude Code, or Antigravity setup, never in the brain.
 
 For interactive onboarding questions, read [onboarding questions](../../gtmb-start/references/questions.md) once.
 Use structured choices by default and keep async questions alive until answered.
@@ -24,9 +24,9 @@ Call the GTM Brain tool `check_tools` with `brain` = this workspace folder. No s
 
 Show the list as returned: per tool, installed / available not installed / no official plugin /
 not available (disabled by the workspace admin). The match is against the live catalog, not a
-list kept in the plugin: a plugin that appears in Codex next week is found by its name. When the
+list kept in the plugin: a plugin that appears in Codex, Claude Code, or Antigravity next week is found by its name. When the
 tool says *also matches*, the first match was taken; ask only if the person's tool is plainly
-the other one. When a tool says *no official plugin*, that is the catalog as Codex cached it
+the other one. When a tool says *no official plugin*, that is the catalog as the host cached it (Codex cache, Claude Code plugin list, or Antigravity plugins and mcp_config.json)
 (the line "catalog as of" says when); it is not a list of ours.
 
 ## Step 1a: suggested before anyone named them
@@ -44,7 +44,7 @@ Past the floor, which tool fits a need is judgment: follow [which tool fits a ne
 
 ## Step 1b: plugins installed but not in the tools list
 
-If the check ends with *"installed in Codex but not in admin.md tools: linear, google-calendar"*,
+If the check ends with *"installed in Codex but not in admin.md tools: linear, google-calendar"* (or *"installed in Claude Code..."* / *"installed in Antigravity..."*),
 offer once: *"You have Linear and Google Calendar connected; add them to the tools list?"* On
 yes, propose the `admin.md` change through the `gtmb-configure` workplace-change procedure (the person chooses APPROVE in the `approve_change` form).
 
@@ -57,18 +57,18 @@ call `mark_tool` so it shows.
 
 ## Step 1c: MCP servers added by hand
 
-The check also reads remote MCP servers from Codex's `config.toml`. One that matches a tool in
+On Codex, the check reads remote MCP servers from `config.toml`; on Claude Code, it reads configured MCP servers and `claude.ai` connectors from `claude mcp list`; on Antigravity, it inspects `agy plugin list --json`, `agy mcp list`, global and plugin `mcp_config.json`, and OAuth token presence in `mcp_oauth_tokens.json`. One that matches a tool in
 `admin.md` counts as installed. One that does not (*"connected as MCP servers, not in admin.md
 tools: Zynt"*) is on the dashboard already, as installed and untested, with no APPROVE. Offer once
-to add it to the company profile. A server Codex is not signed in to shows as *"not signed in"*
+to add it to the company profile. A server not signed in shows as *"not signed in"*
 (or *"installed, not signed in"* for a tool in `admin.md`), with no tools in the chat: give the
-`codex mcp login <server>` step the check prints, then a new chat. A tool used outside Codex has
+`codex mcp login <server>` step on Codex (then a new chat), `claude mcp login <server>` / `/mcp` on Claude Code, or authenticating in Antigravity (MCP Servers > Authenticate, or `agy mcp list`). A tool used outside the host has
 no entry and stays listed only.
 
 ## Step 2: choose once, install the selected tools
 
-An explicit "connect Gmail and Google Calendar" request in Codex authorizes installing those named tools. Do not ask for another yes per tool.
-If no selection exists, offer an available structured choice control in Codex. For a single-select chat control, offer "Email and calendar", "Email only",
+An explicit "connect Gmail and Google Calendar" request authorizes installing those named tools. Do not ask for another yes per tool.
+If no selection exists, offer an available structured choice control. For a single-select chat control, offer "Email and calendar", "Email only",
 and "Skip both"; then the CRM as its
 own question: "HubSpot (the course gives it to you)", "Attio", "Another CRM or none yet".
 
@@ -82,7 +82,7 @@ can auto-collapse to "Answer question" after 30 seconds even while the agent wai
 Follow the shared question handling
 reference, and accept a short chat answer if the person reports a collapsed panel.
 
-For `request_user_input_async`, `{"accepted":true}` only acknowledges the question.
+For Codex `request_user_input_async`, `{"accepted":true}` only acknowledges the question (on Claude Code `AskUserQuestion` blocks until answered; on Antigravity `ask_question` blocks until answered).
 Keep the turn alive: pause dependent work and call an interruptible wait such as
 `clock.sleep` with `duration_ms: 30000`, repeating until the submitted answer arrives
 as a user message. Do not send a final response, even an empty one; turn completion
@@ -96,21 +96,27 @@ During onboarding, save the submitted choices before installing, using [continua
 Run each selected missing tool's install as a separate command:
 
 ```
+# Codex (id can be an app-... one)
 codex plugin add <id>@<marketplace>
+# Claude Code
+claude plugin install <id>@<marketplace>
+# Antigravity (MCP server or plugin)
+agy mcp add --type http <name> <url>
+agy plugin install <path-or-url>
 ```
 
-exactly as the tool's *install:* line says (the id can be an `app-...` one).
+exactly as the tool's *install:* line says.
 
-This may need permission (network); let Codex ask. Then tell the person: *"Sign in to HubSpot
-when Codex prompts you; that happens in the app on first use."* Do not try to sign in yourself.
+This may need permission (network); let the host ask. Then tell the person: *"Sign in to HubSpot
+when prompted; that happens in the app on first use."* (or run `claude mcp login <name>` / `/mcp` on Claude Code, or authenticate in Antigravity under MCP Servers > Authenticate). Do not try to sign in yourself.
 
 For "no official plugin" tools: say the tool will work by export or paste, and check that the
 relevant context's rule says so (`Granola: export the transcript and drop it in`).
 
 ## Step 3: read test, per installed tool
 
-Codex lists a chat's tools when the chat starts. If a tool was connected in this chat and its
-tools are not here, say so and ask the person to open a new chat and run the read test there.
+The host lists a chat's tools when the chat starts. If a tool was connected in this chat and its
+tools are not here, say so and ask the person to open a new chat (or run `/reload-plugins` in Claude Code, or start a new session in Antigravity) and run the read test there.
 Never use the tool's website instead.
 
 Call the plugin's smallest read operation yourself and report what came back in one line:
@@ -150,10 +156,10 @@ This line is also shown at the start of every session.
 
 - Install only tools explicitly requested or submitted in a selection. Unchecked tools
   named in the submitted skip list are declined; an unsent checklist is not an answer.
-- The selection does not grant Codex permissions or account access. Use native approval
+- The selection does not grant host permissions or account access. Use native approval
   prompts for commands that require them, and let the person complete account sign-in.
   Never change security settings or automatically accept trust or sign-in dialogs.
 - Never remove or disable plugins.
 - Read-only. The read test never writes to a tool.
 - Credentials are personal; `work/tools.json` is local and ignored by git. A teammate runs
-  `connect` in their own Codex.
+  `connect` in their own session.

@@ -6,7 +6,7 @@ person typed, which names, projects and contexts exist); you decide with these r
 
 ## Questions
 
-- **Q1** Ask in Codex's question box (request_user_input) whenever that tool is available in this
+- **Q1** Ask in the host's question box (`request_user_input` on Codex, `AskUserQuestion` on Claude Code) whenever that tool is available in this
   chat; only without it, in plain chat text with numbered options, then end the turn.
 - **Q2** One question for everything that is unclear in the sentence, after looking in the brain
   first. Two or three options, recommended first.
@@ -112,7 +112,7 @@ person typed, which names, projects and contexts exist); you decide with these r
   value plainly in its text, as the person said it. A value nobody said is never written (W1).
 - **S2** A relationship of a type SCHEMA.md lists goes in the note's `relation` block (see the
   relations reference); customer status goes in `customer`. A type it does not list is saved as
-  a plain note, and Codex offers once to add the type with `/gtmb-schema`. "It ended" is a
+  a plain note, and the assistant offers once to add the type with `/gtmb-schema`. "It ended" is a
   new note with status ended; "that was wrong" is a correction (F1, F2).
 - **S3** A save is never held only to ask for a missing field. When a note is already held with
   a question (Q2), the same question also asks for a new person's or organization's required

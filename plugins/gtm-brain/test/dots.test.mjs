@@ -196,7 +196,33 @@ test("chat start: a summary behind for days asks nothing since 0.35.0 (written w
   execFileSync("git", ["-C", root, "commit", "-q", "--allow-empty", "-m", "compile: company (3 memories, by schedule)"]);
   assert.equal(sched.scheduleNotice(root, new Date(Date.now() + 5 * 864e5)), "", "a scheduled run saved something this week");
   assert.equal(sched.scheduleNotice(root, new Date(Date.now() + 20 * 864e5)).includes("the weekly summary run last ran on"), true);
+  // Under Claude Code: off by default; when GTM_BRAIN_SCHEDULE_NOTICE=1, emits dual Desktop + OS cron/launchd guidance with no Codex or request_user_input
   delete process.env.GTM_BRAIN_SCHEDULE_NOTICE;
+  process.env.GTM_BRAIN_HOST = "claude";
+  try {
+    assert.equal(sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5)), "", "default notice is off on Claude too");
+    process.env.GTM_BRAIN_SCHEDULE_NOTICE = "1";
+    const claudeSaid = sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5));
+    assert.match(claudeSaid, /Claude Desktop.*New scheduled task.*Automatically approve/);
+    assert.match(claudeSaid, /\/loop and CronCreate are in-session only/);
+    assert.match(claudeSaid, /scheduled-run\.sh/);
+    assert.doesNotMatch(claudeSaid, /Codex|request_user_input|\/tmp\/gtm-brain-compile\.log/);
+    // Under Antigravity: off by default; when GTM_BRAIN_SCHEDULE_NOTICE=1, emits Desktop Automations + CLI /schedule + OS cron/launchd
+    rmSync(join(root, "work", "schedule-notice.json"));
+    delete process.env.GTM_BRAIN_SCHEDULE_NOTICE;
+    process.env.GTM_BRAIN_HOST = "agy";
+    assert.equal(sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5)), "", "default notice is off on Antigravity too");
+    process.env.GTM_BRAIN_SCHEDULE_NOTICE = "1";
+    const agySaid = sched.scheduleNotice(root, new Date(Date.now() + 30 * 864e5));
+    assert.match(agySaid, /Antigravity Desktop.*Automations -> This computer \(Run in background\)/);
+    assert.match(agySaid, /CLI \/schedule/);
+    assert.match(agySaid, /scheduled-run\.sh/);
+    assert.match(agySaid, /GTM_BRAIN_HOST=agy/);
+    assert.doesNotMatch(agySaid, /Codex|request_user_input|\/tmp\/gtm-brain-compile\.log/);
+  } finally {
+    delete process.env.GTM_BRAIN_SCHEDULE_NOTICE;
+    delete process.env.GTM_BRAIN_HOST;
+  }
 });
 
 test("contexts: a project or a look-alike is never a new context (X1, X3); a summary days behind says out of date", () => {

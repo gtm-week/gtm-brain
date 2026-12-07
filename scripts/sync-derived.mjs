@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
+import { AGY_EAGER_TOOLS } from "../plugins/gtm-brain/lib/host.mjs";
 
 const root = new URL("../", import.meta.url);
 const check = process.argv.includes("--check");
@@ -61,6 +62,30 @@ outputs.set("plugins/gtm-brain/.claude-plugin/plugin.json", json({ name, display
   mcpServers: { gtm_brain: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server/server.mjs"], env: { GTM_BRAIN_HOST: "claude" } } } }));
 outputs.set(".claude-plugin/marketplace.json", json({ name: "gtm-brain", owner: author, description,
   plugins: [{ name, displayName, source: "./plugins/gtm-brain", description, category }] }));
+
+// Antigravity installs the same plugin folder using .antigravity-plugin/plugin.json and root mcp_config.json.
+// Never declare hooks, never include CODEX_HOME, and never hardcode GTM_BRAIN_RUN or GTM_BRAIN_TOOLSET so
+// background/compile runs can pass them via child env. The host adapter chooses which tools are eager. The rest
+// use call_mcp_tool.
+outputs.set("plugins/gtm-brain/.antigravity-plugin/plugin.json", json({
+  name,
+  version,
+  description,
+  author,
+  license,
+  keywords,
+  logo: "assets/logo.png",
+}));
+outputs.set("plugins/gtm-brain/mcp_config.json", json({
+  mcpServers: {
+    gtm_brain: {
+      command: "node",
+      args: ["${PLUGIN_ROOT}/server/server.mjs"],
+      env: { GTM_BRAIN_HOST: "agy" },
+      tools: Object.fromEntries(AGY_EAGER_TOOLS.map(t => [t, { eager: true }])),
+    },
+  },
+}));
 
 // Prepare every output before writing, so a missing marker cannot leave a partial refresh.
 const current = path => { try { return read(path); } catch { return null; } };

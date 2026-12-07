@@ -1,7 +1,7 @@
 # Writing a document
 
 The body is what a chat reads in full before the work, every time. Put in what changes the
-output; leave out what Codex already knows.
+output; leave out what the assistant already knows.
 
 - **Tone of voice.** Write it from the company's own writing, never from adjectives alone: the
   website, the last posts, the emails that got replies, the deck. Twenty samples across formats
@@ -20,7 +20,7 @@ output; leave out what Codex already knows.
      piece must agree with it.
   Company voice and founder voice are two documents when they differ; say which applies where.
 - **Design system.** A page and a text: `design-system.html` is what people look at and the
-  source for how things look, `design-system.md` beside it says the same in words for Codex;
+  source for how things look, `design-system.md` beside it says the same in words for the assistant;
   [the design system page](documents.md#the-design-system-page) is how both are written. The
   palette with its values, the type scale, spacing and grid, the
   component rules (buttons, cards, forms), what an image may and may not be, and the anti-slop

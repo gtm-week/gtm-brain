@@ -9,9 +9,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, realpathSync, readFileSync, writeFileSync, lstatSync } from "node:fs";
 import { join, resolve, isAbsolute, basename, dirname, relative, sep } from "node:path";
-import { listCodexProjects } from "../../lib/codex-projects.mjs";
 import { listDocuments } from "../../lib/documents.mjs";
-import { HOST_DIRS } from "../../lib/host.mjs";
+import { host, HOST_DIRS } from "../../lib/host.mjs";
 import { WEB_STARTER, preparedStarter, createStarterProject, finishStarterProject, readStarterProject } from "../../lib/web-starter.mjs";
 import { workDir } from '../../lib/brain-paths.mjs';
 const lib = await import(new URL("../../lib/brain.mjs", import.meta.url));
@@ -24,6 +23,7 @@ for (const flag of ["link", "slug", "title", "contexts", "by", "unlink", "starte
 if (opt.starter && (opt.starter !== WEB_STARTER || !opt.create || !opt.link)) refuse(`--starter ${WEB_STARTER} requires --link and --create; no other starter is supported`);
 const slugOf = s => String(s || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const admin = lib.readAdmin(root) || {};
+const h = host();
 const projects = lib.readProjects(root);
 const same = (a, b) => { try { return realpathSync(a) === realpathSync(b); } catch { return resolve(a) === resolve(b); } };
 const below = (parent, child) => { const rel = relative(parent, child); return rel !== "" && rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); };
@@ -112,7 +112,7 @@ if (opt.link) {
   if (!opt.create && existsSync(path) && below(rootReal, effectivePath)) {
     const rel = relative(rootReal, effectivePath).split(sep).join("/");
     const held = listDocuments(root).filter(d => d.path.startsWith(`${rel}/`)).map(d => d.path);
-    if (held.length) refuse(`${path} holds documents (${held.join(", ")}); a document's folder is not a project. To work on a document, open its folder in Codex: it sees the brain without being linked. Link only folders that hold deliverables (a website, an event).`);
+    if (held.length) refuse(h.texts.projectDocumentRefusal(path, held));
   }
   const title = opt.title ? String(opt.title).trim() : resume?.title || basename(path);
   const slug = slugOf(opt.slug || resume?.slug || title || basename(path)); if (!slug) refuse("give --slug or --title");
@@ -169,7 +169,8 @@ if (opt.link) {
   lib.writeProjects(root, [...projects.filter(p => p !== prior), { slug, title, path, contexts, linkedAt: prior?.linkedAt || new Date().toISOString(), by: by || resume?.by || null, excluded: added.length > 0 || !!prior?.excluded, exclusion: added.length ? added.join("\n") : prior?.exclusion || null }]);
   if (inside) lib.commit(root, [relPath(root, path)], `project: ${opt.create ? "created" : "linked"} ${slug}`);
   lib.writeLoaded(root, contexts, slug);
-  // The brain's own skills show in this project too: Codex scans each project's .agents/skills.
+  // The brain's own skills show in this project too: each host scans its own skills directory.
+  us.reconcileBrainSkills(root);
   const skillLinks = us.reconcileProjectSkills(root, slug);
   if (opt.starter) {
     const kept = finishStarterProject(path);
@@ -181,12 +182,11 @@ if (opt.link) {
   else console.log(`linked ${slug} at ${path} · loaded: ${contexts.join(", ") || "nothing yet"}${inside ? " · inside the brain (its rules are inherited; its files are shared with the team, its pointer stays on this machine)" : ""}${excluded ? " · excluded from the brain's git on this machine (a personal path)" : ""}${repaired ? ` · replaced a pointer to a brain that was gone (${existing.brain})` : ""}${skillLinks.linked.length ? ` · skills linked: ${skillLinks.linked.join(", ")}` : ""}`);
   // A code repo's AGENTS.md is usually tracked: the block shows in its git status and, once committed,
   // in every clone, branch and worktree, with this machine's brain path in it. The person decides.
-  if (!inside) { try { execFileSync("git", ["-C", path, "rev-parse", "--show-toplevel"], { stdio: "ignore" }); console.log(`Git: the link is a block at the end of ${join(path, "AGENTS.md")}, in this git repository. Commit it and every worktree and clone of this repository uses the brain (it names this machine's brain path); leave it uncommitted and only this checkout does. The skill links under .agents/skills are kept out of this repository's git on this machine.`); } catch {} }
+  if (!inside) { try { execFileSync("git", ["-C", path, "rev-parse", "--show-toplevel"], { stdio: "ignore" }); console.log(h.texts.projectGitNotice(path)); } catch {} }
   // The owning workflow launches through the shell so native permissions stay in that flow.
-  // A link or a successful launcher is not evidence of visibility in Codex's sidebar.
+  // A link or a successful launcher is not evidence of visibility in the host's sidebar.
   const quotedPath = "'" + path.replace(/'/g, "'\\''") + "'";
-  console.log(`Next on macOS: run codex app ${quotedPath} through the shell with normal permissions unless already in that folder or opening was declined. Skip when GTM_BRAIN_NO_OPEN is set. On Windows and other platforms, use the manual fallback.`);
-  console.log(`Sidebar visibility: unverified. Always include this fallback with the actual path in the reply:\nIf you don't see ${title} in the sidebar:\n1. In Codex choose New project (or + beside Projects). In the ChatGPT desktop app, use Projects > Create / New project, then Add folder / Choose source folders.\n2. Select ${path}. On macOS, press Cmd+Shift+G in the folder picker, paste that path, press Return, then Open. If a project form remains, name it ${title} and save it.\n3. Select that project and start a New task / New chat there. Notes from there carry project:${slug}.\nThe folder is already linked; do not link it again. A failed or skipped launch does not undo the link.`);
+  console.log(h.texts.projectLinkedNext({ path, quotedPath, title, slug }));
   lib.rerender(root); process.exit(0);
 }
 if (opt.unlink) {
@@ -210,12 +210,28 @@ if (opt.unlink) {
 if (opt.list) {
   const rows = projects.map(p => { const loaded = lib.readLoaded(root, p.slug); const last = lib.listContexts(root).flatMap(c => lib.effectiveMemories(c.memories)).filter(m => m.tags.includes(`project:${p.slug}`)).map(m => m.at).sort().pop() || null; const starter = readStarterProject(p.path); return { ...p, ...(starter ? { starter } : {}), loaded, lastNote: last, pointer: lib.projectPointerStatus(root, p) === "ok", pointerStatus: lib.projectPointerStatus(root, p) }; });
   if (opt.available) {
-    const available = await listCodexProjects();
-    console.log(JSON.stringify({ projects: rows, codex: available, guidance: "Codex projects are candidates, not capture consent. Ask which existing projects to follow, listing them by number; the person may pick several. Verify each selected folder and link only after submission. An empty or unavailable catalog does not establish that the person has no projects; offer to name a missing folder. Stay in the onboarding chat." }, null, 1));
+    const realOrResolve = p => { try { return realpathSync(p); } catch { return resolve(p); } };
+    const excluded = new Set([realOrResolve(root), ...projects.map(p => realOrResolve(p.path))]);
+    const rawAvailable = await h.projects.list();
+    const available = rawAvailable && Array.isArray(rawAvailable.projects)
+      ? {
+          ...rawAvailable,
+          projects: rawAvailable.projects.flatMap(item => {
+            const paths = (Array.isArray(item?.paths) ? item.paths : (item?.path ? [item.path] : []))
+              .filter(p => typeof p === "string" && !excluded.has(realOrResolve(p)));
+            if (!paths.length) return [];
+            return [{ ...item, ...(item.path ? { path: paths[0] } : {}), ...(Array.isArray(item.paths) ? { paths } : {}) }];
+          }),
+        }
+      : rawAvailable;
+    const payload = { projects: rows, available };
+    if (h.projects.legacyKey) payload[h.projects.legacyKey] = { ...available, status: available.status === "ok" ? "complete" : available.status };
+    payload.guidance = h.texts.projectsGuidance();
+    console.log(JSON.stringify(payload, null, 1));
     process.exit(0);
   }
   if (opt.json) { console.log(JSON.stringify({ projects: rows }, null, 1)); process.exit(0); }
-  if (!rows.length) { console.log("no projects linked to this brain. In a folder: /gtmb-project links it."); process.exit(0); }
+  if (!rows.length) { console.log(`no projects linked to this brain. In a folder: ${h.texts.skillCommand("project")} links it.`); process.exit(0); }
   for (const r of rows) console.log(`• ${r.slug} (${r.title}) · ${r.path}${r.pointer ? "" : " · pointer invalid (missing, moved or linked elsewhere)"}\n  contexts: ${r.contexts.join(", ") || "none"} · loaded: ${r.loaded.join(", ") || "nothing"} · last note: ${r.lastNote ? lib.localDateTime(r.lastNote) : "none"}${r.starter ? `\n  starter: ${r.starter.id} · ${r.starter.state || "unknown"} · ${r.starter.compatible ? "compatible" : `needs repair: ${r.starter.issues.join("; ")}`} · dependencies and preview not verified` : ""}`);
   process.exit(0);
 }

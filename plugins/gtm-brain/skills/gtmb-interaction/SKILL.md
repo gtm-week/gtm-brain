@@ -15,7 +15,7 @@ allowed-tools: [Bash, Read]
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 > For humans: say what you keep doing by hand in a tool ("move the deal to Negotiation and note
-> why"). Codex writes it down once; after your APPROVE it does it the same way each time and
+> why"). The assistant writes it down once; after your APPROVE it does it the same way each time and
 > saves a note only when the tool confirms.
 
 An interaction is one approved action in one tool. It lives in the brain's interactions file,

@@ -110,7 +110,7 @@ const ownSkills = us.listUserSkills(root);
 for (const [k, r] of recur) {
   if (r.days.size < 3) continue;
   const [tool, action] = k.split(": "); const name = slug(action);
-  const internal = ["gtm-brain", "gtm_brain", "codex"].includes(tool.toLowerCase());
+  const internal = ["gtm-brain", "gtm_brain", "gtm-brain_gtm_brain", "codex"].includes(tool.toLowerCase());
   const covered = company.actions.some(a => a.tool === tool && (a.name === name || (a.record.action || "").startsWith(`${tool}:${action}`)));
   const has = pendingProposal && pendingProposal.tool === tool && (pendingProposal.name === name || (pendingProposal.record?.action || "").startsWith(`${tool}:${action}`));
   const wanted = us.skillId(`${tool} ${action}`);
@@ -119,7 +119,7 @@ for (const [k, r] of recur) {
 }
 if (pendingProposal) add(80, "interaction-proposed", `A new interaction is proposed: ${pendingProposal.name} in ${pendingProposal.tool}.`, "Until it is approved the assistant keeps doing it by hand; once approved it runs and records it the same way every time.", "Review it on the dashboard; in Codex say: approve the interaction (a form asks for APPROVE), or drop it.");
 const listed = new Set((admin.tools || []).map(toolKey));
-const usedTools = new Set([...recentAll.flatMap(({ m }) => m.tools || []), ...usage.map(u => u.server).filter(s => s && !["gtm_brain", "cua_repl", "codex_app", "codex_apps"].includes(s))].map(String));
+const usedTools = new Set([...recentAll.flatMap(({ m }) => m.tools || []), ...usage.map(u => u.server).filter(s => s && !["gtm_brain", "gtm-brain_gtm_brain", "cua_repl", "codex_app", "codex_apps"].includes(s))].map(String));
 for (const t of usedTools) if (!listed.has(toolKey(t))) add(45, "tool-unlisted", `${t} is used in the notes but is not in the workplace info.`, "The tools list is what the connect check reads and what every chat is told the company runs on.", `Say: add ${t} to the tools (a workplace change, APPROVE), or: connect ${t}.`);
 
 /* several findings of one kind are one line: "Attio, Gmail and Wispr Flow have official plugins that are not installed" */

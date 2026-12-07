@@ -35,12 +35,17 @@ uses:
    so the host asks the person to approve the command):
 
    ```
+   # Codex
    codex plugin marketplace add clay-run/agent-plugins
+   # Claude Code (or /plugin marketplace add clay-run/agent-plugins in session)
+   claude plugin marketplace add clay-run/agent-plugins
+   # Antigravity
+   agy plugin install https://github.com/clay-run/agent-plugins
    ```
 
-   Then the person opens Plugins in Codex, installs clay and runs its `clay:setup` skill, which
-   installs the `clay` CLI and signs them in. In Claude Code: `/plugin marketplace add
-   clay-run/agent-plugins`, then `/plugin install clay@clay-plugins` and `/clay:setup`. Never run
+   Then on Codex the person opens Plugins, installs clay and runs its `clay:setup` skill (which
+   installs the `clay` CLI and signs them in); in Claude Code, they run
+   `/plugin install clay@clay-plugins` and `/clay:setup`; in Antigravity, they run `/clay:setup` in a new session. Never run
    the sign-in yourself. If the add fails or is not approved, show the commands for the person to
    run and stop. After setup, the person opens a new chat in this folder and says "Set up Clay
    for me" again.

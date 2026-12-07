@@ -1,7 +1,7 @@
 
 # Discovery: get to know the company (the procedure gtmb-start follows in its Step 2)
 
-> For humans: after the four setup questions, there is no questionnaire: Codex figures your business out. It reads what is
+> For humans: after the four setup questions, there is no questionnaire: the assistant figures your business out. It reads what is
 > already on your machine and in your connected tools, researches your website, drafts your
 > workplace info for you to approve, and sets up one or two things that help this week. You
 > correct a draft; you do not fill in a form.
@@ -21,20 +21,20 @@ For interactive onboarding questions, read [onboarding questions](questions.md) 
 The example questions below are patterns, not fixed wording. Draft brain content in English.
 The approval is always the person's APPROVE in the `approve_change` form, never typed in the chat.
 
-Questions are clicks wherever the harness allows it. If Codex's own question box is
+Questions are clicks wherever the harness allows it. If the host's own question box (`request_user_input` on Codex, `AskUserQuestion` on Claude Code) is
 available in the current chat, use it for preferences and
 connection choices (never security permissions): yes/no answers, "connect these
 two?", "which provider?", with room for an answer in the
 person's words. The dashboard is view-only. Otherwise
-ask in the Codex conversation, and then these rules keep it pleasant:
+ask in the conversation, and then these rules keep it pleasant:
 
 - **Every question earns its keep.** One line of why you are asking, then the question,
   then two or three concrete examples of good answers, then the escape hatch ("skip" or
   "you decide"). Never a bare "What is your company?".
 - **Prefill everything you can.** If a connector, the website, or git already suggests an
   answer, present it as the default: "I think X; correct me if wrong" beats "tell me X".
-- **One pending question, with the turn kept alive.** `request_user_input_async`
-  returns immediately; `{"accepted":true}` is a receipt, not an answer. After it returns,
+- **One pending question, with the turn kept alive.** On Codex, `request_user_input_async`
+  returns immediately; `{"accepted":true}` is a receipt, not an answer (on Claude Code, `AskUserQuestion` blocks until answered). After it returns,
   pause dependent work and call an interruptible wait such as `clock.sleep` for 30000 ms.
   Repeat the wait if no answer arrives. Do not send a final response, even an empty one:
   completing the turn clears the pending selector. The submitted answer arrives as a
@@ -190,7 +190,7 @@ do not defend the draft.
 ## Step 2: propose what to connect
 
 Before the first offer, run the connect check. Offer the named candidates with a native
-Codex question form. The dashboard shows their status only; it has no selectable controls.
+question form (`ask_person`, or `request_user_input` on Codex / `AskUserQuestion` on Claude Code). The dashboard shows their status only; it has no selectable controls.
 Use single-select combinations if native multi-select is unavailable.
 
 **Email and calendar are the floor, and proposing them is not optional.** Every company
@@ -244,7 +244,7 @@ list from three sources, in order:
 
 1. tools observed but not reachable: named on the website or in the approved profile,
    visible in email signatures or meeting invites, mentioned by the user;
-2. what the connect check says is available in Codex but not installed;
+2. what the connect check says is available in the host (Codex or Claude Code) but not installed;
 3. if nothing was observed at all, the meeting-notes tool: ask which they use and offer
    the matching plugin in the same breath (the CRM is already on the floor, below).
 
@@ -268,7 +268,7 @@ Offer at most three per turn, and frame every offer with what it unlocks, for ex
 > last time. Want me to set that up? (Installing is one command; you sign in once.)
 
 For each tool report installed / available (offer the one-command install) / no official
-plugin (export or paste path). Credentials are personal and stay in the user's Codex; the
+plugin (export or paste path). Credentials are personal and stay in the user's host setup (Codex or Claude Code); the
 brain never holds a token. If nothing connects, say so plainly and continue; the snapshot
 names the gap.
 
@@ -372,7 +372,7 @@ Follow [existing projects](projects.md). Ask which projects the person already w
 should feed this brain, with a numbered list when candidates can be listed; they may pick several. This selection
 is consent to capture future work from those folders. Reuse it when calling `link_project`;
 do not ask another yes for each project. A skip or no existing projects is a valid outcome.
-Keep the person in the current Codex chat throughout this step.
+Keep the person in the current chat throughout this step.
 
 For a brain that completed v1, this is the only new step. Reuse the saved outcomes for
 steps 1 through 5; do not repeat discovery or account connections. Read this person's prior
@@ -382,7 +382,7 @@ project choices first and record progress only for their actual selections or ex
 
 While the live state says `required: true` and `pending`, the dashboard shows an **Onboarding card** at the top of
 Home, and discovery keeps it live by re-rendering after every step (the open page reloads
-itself when a newer render appears, inside the Codex pane). The card
+itself when a newer render appears, in the Codex pane on Codex or in the browser on Claude Code). The card
 is the user's map of where they are:
 
 - the steps as a checklist, each with its one-line outcome once done:
@@ -392,11 +392,11 @@ is the user's map of where they are:
   4. What is going on - snapshot confirmed, 6 notes filed
   5. Running for you - daily source sync at 09:00 Europe/Warsaw, confirmed task ID and sources
   6. Your projects - Marta chose Website and Curriculum; both linked
-- the current step marked, with one line on what happens next and whether Codex is
+- the current step marked, with one line on what happens next and whether the assistant is
   waiting on the user (e.g. "waiting for APPROVE in the form");
-- the single **Chat about this** link opens a new Codex task in the brain folder with a
-  prepared prompt. The person presses Send and continues discovery there. All connection
-  choices, approvals and requests to skip happen in the Codex conversation.
+- the single **Chat about this** link opens a new session in the brain folder with a
+  prepared prompt (`codex://threads/new` on Codex, `claude-cli://open` on Claude Code). The person presses Send and continues discovery there. All connection
+  choices, approvals and requests to skip happen in the chat conversation.
 
 The card is rendered from the brain like everything else on the dashboard: the marker
 memory plus the step outcomes discovery filed as memories. No separate progress state;
@@ -420,8 +420,8 @@ moves the card.
 - After each outcome memory, call `render_dashboard`, then continue the next step.
   The open card reloads itself within a few seconds.
 - Right after materializing the brain, start the dashboard and put the card in front of
-  the person: call `open_dashboard`, then open the exact returned URL in the Codex pane
-  with open_in_codex. No login or Chrome is needed. They can then watch the checklist fill in while discovery runs.
+  the person: call `open_dashboard`, then on Codex open the exact returned URL in the Codex pane
+  with `open_in_codex` (on Claude Code, give the URL as a browser link). No login or Chrome is needed. They can then watch the checklist fill in while discovery runs.
 
 ## Step 6: close
 
@@ -452,7 +452,7 @@ it later and where the ten-minute guide is.
 End this closing reply with [the close](skills-tour.md#the-close-in-order), one question at a
 time: the [schema](skills-tour.md#schema) (what the brain keeps, with up to three additions,
 only those this discovery supports), then the [rules](skills-tour.md#rules) (anything
-Codex should always ask before saving, or never save), then
+the assistant should always ask before saving, or never save), then
 [the documents question](skills-tour.md#the-documents-question):
 which of the five starters (strategy, ICP, voice, design system, market) to fill now, or later.
 Each is one form with "Later" as a choice; save each answer as its `Onboarding closing:` note,

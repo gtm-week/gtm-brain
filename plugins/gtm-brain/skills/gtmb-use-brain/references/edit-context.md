@@ -3,7 +3,7 @@
 Keep authored brain content in English. Preserve names, source quotes and the exact approval token `APPROVE`.
 
 > For humans: a context has a name and standing instructions, including what belongs here
-> and how Codex should work ("read Attio live, never offer a discount in writing"). This
+> and how the assistant should work ("read Attio live, never offer a discount in writing"). This
 > changes those two; the summary and working guidance are written from the notes.
 
 ## Steps

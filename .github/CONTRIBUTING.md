@@ -63,6 +63,8 @@ Node 22.16+ or 24+ and git. Runtime code has no npm dependencies, so there is no
 ```bash
 node --test 'plugins/gtm-brain/test/*.test.mjs'              # the suite (quote the glob in zsh)
 node --test plugins/gtm-brain/test/brain.test.mjs            # one file
+node plugins/gtm-brain/test/live/tool-routing.mjs skills --agent claude [--dry-run]   # opt-in skill routing on Claude Code
+node plugins/gtm-brain/test/live/tool-routing.mjs skills --agent agy [--dry-run]      # opt-in skill routing on Antigravity
 node scripts/sync-derived.mjs --check                        # derived text and schema in sync
 npm ci --prefix frontend/dashboard                           # only when touching the dashboard frontend
 npm run build --prefix frontend/dashboard                    # writes plugins/gtm-brain/scripts/gtm-brain-render/ui/
@@ -91,6 +93,7 @@ hook runs, in order:
 | The test suite | every push to `main` | `GTM_BRAIN_SKIP_TESTS=1` (skips the two below as well) |
 | [The harness bench](../plugins/gtm-brain/test/live/harness-bench.mjs), about 4 minutes | the push changes anything under `plugins/gtm-brain/` but `test/` | `GTM_BRAIN_SKIP_BENCH=1` (skips the smoke as well) |
 | [The Claude Code smoke](../plugins/gtm-brain/test/live/claude-smoke.mjs), about 2 minutes | after the bench, when `claude` is on PATH | `GTM_BRAIN_SKIP_CLAUDE=1` |
+| [The Antigravity smoke](../plugins/gtm-brain/test/live/agy-smoke.mjs), opt-in | manual run when `agy` is on PATH and signed in without global `gtm_brain` interference | - |
 
 The bench runs three tasks (a coding fix, a logic puzzle, a connector question) through
 `codex exec` without the plugin, with it in an ordinary folder and in a brain, in throwaway

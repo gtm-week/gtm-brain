@@ -2,10 +2,10 @@
 name: gtmb-zynt-setup
 description: |
   Set up ZYNT from the brain through ZYNT's tools, from any ZYNT connection (its plugin, a
-  Claude or ChatGPT connector, a server added to Codex): the agent fills ZYNT's onboarding from
+  Claude Code, Antigravity, Claude or ChatGPT connector, or a server added to Codex): the agent fills ZYNT's onboarding from
   the brain's strategy, ICP, market and target companies, puts the brain's companies and people
   on ZYNT lists, asks only what the brain does not say, and keeps one note. Without ZYNT's tools
-  in Codex, it connects ZYNT itself (no plugin) and gives one link to continue. Triggers: "Set up ZYNT for me", "/gtmb-zynt-setup",
+  in Codex, Claude Code, or Antigravity, it connects ZYNT itself (no plugin) and gives one link to continue. Triggers: "Set up ZYNT for me", "/gtmb-zynt-setup",
   "connect ZYNT", "set up Zynt". Not reading ZYNT's news or signals after setup
   (gtmb-use-zynt), and not market research (gtmb-market-research).
 metadata:
@@ -43,7 +43,7 @@ files the answers came from.
 
 ## 2. Connect ZYNT
 
-ZYNT is set up through its tools, from any ZYNT connection: a ZYNT server in Codex, a ZYNT
+ZYNT is set up through its tools, from any ZYNT connection: a ZYNT server in Codex, Claude Code, or Antigravity, a ZYNT
 connector in Claude or ChatGPT, or ZYNT's plugin. The tool names decide, not where they came
 from. No plugin is needed. The person signs in through the browser, so there is no key. With
 ZYNT's tools in this chat, verify access with `list_signals` using limit 1 before step 3.
@@ -52,27 +52,36 @@ Record that result with `mark_tool` ZYNT `ok` and continue setup without another
 If the read fails, record the error with `mark_tool` ZYNT `fail` and keep access unverified.
 Use the scoped recovery below for a confirmed scope rejection. Follow the tools' descriptions over this file.
 
-**In Codex, with no ZYNT tools in this chat**, connect ZYNT for the person; they only approve
+**In Codex, Claude Code, or Antigravity, with no ZYNT tools in this chat**, connect ZYNT for the person; they only approve
 access in the browser. Say first: "I'll connect ZYNT. Approve access in the browser window that
 opens."
 
-1. Run `codex mcp list --json`. If the server is missing, register it with
-   `codex mcp add zynt --url https://app.getzynt.com/mcp`. Wait for the command to finish,
-   including any automatic browser sign-in.
-2. For a new registration or a signed-out server, run
-   `codex mcp login zynt --scopes signals:read,user:org:read,signals:write`.
+1. Check for `zynt` with `codex mcp list --json` in Codex or `claude mcp list` in Claude Code,
+   or `agy mcp list` in Antigravity.
+2. If ZYNT is missing, register it with `codex mcp add zynt --url https://app.getzynt.com/mcp` in Codex
+   or `claude mcp add --transport http zynt https://app.getzynt.com/mcp` in Claude Code,
+   or `agy mcp add --type http zynt https://app.getzynt.com/mcp` in Antigravity.
+3. For a new registration or a signed-out server, run
+   `codex mcp login zynt --scopes signals:read,user:org:read,signals:write` in Codex.
+   In Claude Code, run `claude mcp login zynt` or use `/mcp`.
+   In Antigravity, authenticate `zynt` under MCP Servers > Authenticate.
    Ask the person to select the intended organization in the browser and wait for login to finish.
    ZYNT requires the organization permission for reads. Setup also uses write tools.
-   For an existing grant rejected with `403 insufficient_scope`, run `codex mcp logout zynt`
-   before the scoped login. If registration returns `invalid_client_metadata`, check the
-   requested scopes against ZYNT's current OAuth metadata and the provider's recovery guidance.
-   Never substitute a remembered scope list based on browser sign-in alone. If the explicit
-   scoped command fails, report its error and stop repeating it.
-3. An existing `o_auth` entry alone confirms only the sign-in. If the current chat started
-   before authorization, continue in a fresh chat and verify access with `list_signals` using limit 1.
-   If discovery or the read fails there, report the error and keep access unverified.
+4. For an existing grant rejected with `403 insufficient_scope`, run `codex mcp logout zynt`
+   before the scoped login in Codex. In Claude Code, check authentication in `/mcp`.
+   If registration returns `invalid_client_metadata`, check the requested scopes against ZYNT's
+   current OAuth metadata and the provider's recovery guidance. Never substitute a remembered
+   scope list based on browser sign-in alone. If the explicit scoped command fails, report its
+   error and stop repeating it.
+5. An existing `o_auth` entry in Codex or Connected status in Claude Code confirms sign-in; in
+   Antigravity, look for connected in `check_tools`.
+   If the current chat started before authorization, continue in a fresh chat and verify access
+   with `list_signals` using limit 1. If discovery or the read fails there, report the error and
+   keep access unverified. In Claude Code, `/reload-plugins` can also reload the tools.
    Give one link named "Continue ZYNT setup" and nothing to type:
-   `codex://threads/new?path=<encoded absolute brain folder>&prompt=<encoded "Set up ZYNT for me">`.
+   `codex://threads/new?path=<encoded absolute brain folder>&prompt=<encoded "Set up ZYNT for me">` in Codex,
+   `claude-cli://open?q=<encoded "Set up ZYNT for me">&cwd=<encoded absolute brain folder>` in Claude Code, or
+   `antigravity://open?prompt=<encoded "In <absolute brain folder>: Set up ZYNT for me">` in Antigravity.
    Say "Open it, then press Send." Never open the chat yourself; plain steps only when the
    link fails.
 
@@ -90,8 +99,7 @@ Elsewhere:
 - **The person pasted a ZYNT key**: do not use it, and do not repeat it. Say the browser sign-in
   replaces it.
 
-Never put a ZYNT key in a header and never use curl: the tools are the only way. Never say
-"signed in" before `codex mcp list --json` shows it. In Codex, `check_tools` at the end finds
+Never put a ZYNT key in a header and never use curl: the tools are the only way. Never say "signed in" before `codex mcp list --json` shows it. (On Claude Code, `claude mcp list` shows Connected; on Antigravity, `check_tools` shows connected.) In Codex, Claude Code, or Antigravity, `check_tools` at the end finds
 the connection by itself. Elsewhere, after ZYNT's first real read, call `mark_tool` ZYNT `ok`
 so the dashboard shows it connected.
 

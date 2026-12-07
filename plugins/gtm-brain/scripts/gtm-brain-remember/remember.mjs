@@ -181,7 +181,7 @@ const personText = chat && !process.env.GTM_BRAIN_RUN ? (host().lastPersonText?.
 // Where the one question goes: named only when the person turned Codex's own question box on (new-brain rerun: it
 // was asked as plain text although the box was on). Otherwise the server's Questions instruction and rule Q1, which
 // every chat has, already say it, and it is not repeated in each reply.
-const askIn = host().nativeQuestions?.() ? ", in Codex's question box (request_user_input)," : "";
+const askIn = host().nativeQuestions?.() ? host().texts.askInQuestionBox() : "";
 // what the held entries of this message waited on: only a resend of one of those waits for the person's reply (Q3),
 // an unrelated note in the same turn is written (s09: three outcomes refused while one name was asked about).
 // Only a hold the person alone can settle is written here (which Florian, Max who, same as X, which Thursday):

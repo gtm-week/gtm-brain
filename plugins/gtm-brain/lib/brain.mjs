@@ -27,7 +27,7 @@ import { requestDashboardRefresh } from './dashboard-refresh.mjs';
 import { MEETING_FIELDS, validateMeetingEvidence, prepareMeetingMemory, duplicateMeetingMemory, meetingMetadata } from './meetings.mjs';
 export { meetingOverview, meetingCaptureStatus, meetingSourceSuggestions, validateMeetingEvidence, prepareMeetingMemory, meetingMetadata } from './meetings.mjs';
 import { validateCustomerEvidence, guardCustomerCorrection } from "./customers.mjs";
-import { host, hostId, HOST_DIRS } from "./host.mjs";
+import { host, hostId, HOST_DIRS, readSessionHead } from "./host.mjs";
 export { customerOverview, customerIdentity, validateCustomerEvidence, guardCustomerCorrection } from "./customers.mjs";
 import { validateRelationEvidence, guardRelationCorrection } from "./relations.mjs";
 import { readSchema, checkRelation, brainKinds, US } from "./schema.mjs";
@@ -1403,7 +1403,7 @@ export function recordRunThread(root, kind, input) {
   let i = input; if (typeof input === "string") { try { i = JSON.parse(input || "{}"); } catch { i = {}; } }
   const id = i && typeof i.session_id === "string" ? i.session_id.trim() : "";
   if (!id || !RUN_KINDS.includes(kind)) return null;
-  logActivity(root, "run", `${kind} ${THREAD_URL(id)}`);
+  logActivity(root, "run", `${kind} ${host().texts.threadRef(id)}`);
   if (kind === "dashboard") return { kind, thread: id };
   mkdirSync(workDir(root), { recursive: true });
   const f = join(workDir(root), "compile.json"); let s = {};
@@ -1469,7 +1469,7 @@ export function resolveThread(id, root, { codexHome = process.env.CODEX_HOME || 
     const dir = join(codexHome, "sessions");
     const file = readdirSync(dir, { recursive: true }).find(f => String(f).endsWith(`-${id}.jsonl`));
     if (file) {
-      const head = readFileSync(join(dir, String(file)), "utf8").split("\n")[0];
+      const head = readSessionHead(join(dir, String(file))).split("\n", 1)[0];
       const meta = JSON.parse(head); const p = meta.type === "session_meta" ? meta.payload || {} : {};
       if (typeof p.cwd === "string") out.cwd = p.cwd;
       if (typeof p.originator === "string") out.originator = p.originator;

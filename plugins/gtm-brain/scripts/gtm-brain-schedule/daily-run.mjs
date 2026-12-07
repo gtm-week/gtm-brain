@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as lib from '../../lib/brain.mjs';
+import { host } from '../../lib/host.mjs';
 
 export function dailyRefreshPrompt(root, by) {
   const policy = lib.meetingOverview(root, { by }).policies[0];
@@ -22,9 +23,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // The nightly chat capture first (lib/capture.mjs), so the compile below includes what it saved; a failed pass records why and the run goes on.
     const capture = await import('../../lib/capture.mjs');
     console.log((await capture.runPass(root, { by })).text);
-    const run = spawnSync('codex', ['exec', '-s', 'workspace-write', '--skip-git-repo-check', '-'], {
-      cwd: root, input: dailyRefreshPrompt(root, by), stdio: ['pipe', 'inherit', 'inherit'],
-      env: { ...process.env, GTM_BRAIN_RUN: 'schedule', GTM_BRAIN_NO_COMPILE: '1' },
+    const pluginRoot = resolve(process.env.PLUGIN_ROOT || fileURLToPath(new URL('../..', import.meta.url)));
+    const compile = host().compile;
+    const { cmd, args } = compile.command(pluginRoot, 'schedule', undefined, { slim: false, connectors: true });
+    const baseEnv = { ...process.env, GTM_BRAIN_RUN: 'schedule', GTM_BRAIN_NO_COMPILE: '1' };
+    const run = spawnSync(cmd, args, {
+      cwd: root, input: compile.formatInput(dailyRefreshPrompt(root, by)), stdio: ['pipe', 'inherit', 'inherit'],
+      env: compile.env ? compile.env(baseEnv, { connectors: true }) : baseEnv,
     });
     if (run.error) throw run.error;
     process.exitCode = run.status ?? 1;

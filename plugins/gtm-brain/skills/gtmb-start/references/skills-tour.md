@@ -6,7 +6,7 @@ At the end of completed onboarding (the closing reply, after its three-part conf
 the person through three things, in this order, then give the first task:
 
 1. **Schema**: what the brain keeps about each person, company and product.
-2. **Rules**: where files go, which tool is asked, and what Codex saves and asks.
+2. **Rules**: where files go, which tool is asked, and what the assistant saves and asks.
 3. **Documents**: which of the five starters to fill now.
 
 Rules and schema come first: they decide what every later save keeps and asks. The base
@@ -58,7 +58,7 @@ never a reason about the business that discovery did not see. With nothing to su
 unless the person says it must or always has to be there: a required field shows as a gap on
 every person, company or product already in the brain.
 
-One question, one form: "Is this what the brain should keep?" with one line of why (Codex fills
+One question, one form: "Is this what the brain should keep?" with one line of why (the assistant fills
 these fields from your notes and asks about a required one nobody has said). Choices: "Looks
 right" (recommended), up to two additions by name, the strongest first, "Later". With no
 addition, the choices are "Looks right" and "Later". A third addition is named
@@ -79,7 +79,7 @@ upgraded). Show it in a few lines, one per section:
 - Ask the source: which connected tool answers which question (deal stage: the CRM).
 - Our rules: the lines there, or "none yet".
 
-One question, one form: "Is there something Codex should always ask before saving, or never
+One question, one form: "Is there something the assistant should always ask before saving, or never
 save?" with one line of why (a rule here wins over the defaults in every chat, for the whole
 team). Choices: "The defaults are fine" (recommended), "Later". The person's own answer, the
 rule in their words, goes in the form's text field.
@@ -101,10 +101,10 @@ whatever the answer; filling them is what is offered. Someone who is not the bra
 not asked (The close, in order: Not the owner): in a brain with `configuration/about-us/` a document they fill
 goes to the owner as a proposal. Once schema and rules are settled, ask
 once which to fill now, and end the turn. Say first, in one line, that rules and schema came
-first and these documents are next, and why they matter: Codex reads them before every email,
+first and these documents are next, and why they matter: the assistant reads them before every email,
 post, design and plan, and a starter holds no guidance yet.
 
-In Codex's question box (Q1), which has no checkboxes, offer the likely combinations:
+In a single-select question box (`request_user_input` on Codex, `AskUserQuestion` on Claude Code; Q1), which has no checkboxes, offer the likely combinations:
 "Voice and ICP now" (recommended), "All five, one at a time", "Just the voice", "Later". In
 chat text, numbered options, and say the person can pick several numbers:
 
@@ -155,7 +155,7 @@ suggest `/gtmb-project` as the first task: a project is for work the person alre
 run it for them and do not ask whether to run it.
 
 **Then one line on everything else:** ordinary requests work without a command, and Help >
-Ways to work in Codex lists every GTM Brain workflow with examples, including `/gtmb-sync` and
+Ways to work (labelled **Ways to work in Codex** on Codex or **Ways to work in Claude Code** on Claude Code) lists every GTM Brain workflow with examples, including `/gtmb-sync` and
 `/gtmb-project`. The dashboard lists this plugin's shipped workflows only; do not claim it
 lists every personal skill, connector or other installed plugin.
 

@@ -6,18 +6,18 @@ plugin, is a pull request: see [skill-template/](skill-template/README.md).
 
 ## The idea in one paragraph
 
-A skill is a folder with a `SKILL.md` file that tells Codex how to do one kind of work the same
+A skill is a folder with a `SKILL.md` file that tells Codex or Claude Code how to do one kind of work the same
 way every time (draft the weekly account update, prepare a Circle event, run the sales review).
-GTM Brain ships thirty-two of them (`/gtmb-todo`, `/gtmb-sync`, `/gtmb-deepdive`, ...). From
-0.22.0 you can add your own. They live inside your company brain folder, they show in Codex
-next to the shipped ones as `/gtm-brain-<name>`, they reach everyone who shares the brain, and
+GTM Brain ships thirty-two of them (`/gtmb-todo`, `/gtmb-sync`, `/gtmb-deepdive`, ..., or `/gtm-brain:gtmb-todo` in Claude Code). From
+0.22.0 you can add your own. They live inside your company brain folder, they show in Codex and Claude Code
+next to the shipped ones, they reach everyone who shares the brain, and
 no GTM Brain update ever touches them.
 
 ## Before you start
 
-- Update GTM Brain to 0.22.0 or later: say `update GTM Brain` in Codex, then quit and reopen Codex.
-- Codex reads the skill list when the app starts. After making or installing a skill, quit
-  and reopen the Codex app, then start a new chat. A new chat alone is not enough.
+- Update GTM Brain to 0.22.0 or later: say `update GTM Brain`, then restart Codex (or run `/reload-plugins` in Claude Code).
+- Codex reads the skill list when the app starts: after making or installing a skill, quit
+  and reopen the Codex app, then start a new chat. In Claude Code, start a new session (or run `/reload-plugins`).
 
 ## Three ways a skill gets made
 
@@ -61,6 +61,7 @@ teammates never see it and where GTM Brain cannot list it. In a brain, `/gtmb-sk
   GTM Brain and lives in the brain.
 - `agents/openai.yaml`: the display name Codex shows, `GTM Brain: <Title>`.
 - optional `references/` and `scripts/` for longer material.
+- On Claude Code, GTM Brain also maintains symlinks in `<your brain folder>/.claude/skills/` (gitignored locally, never overwriting real folders you edit by hand) so Claude Code loads the same skills automatically.
 
 The folder is committed with the brain the moment it is created, like a note. If the brain has
 a git remote, it is pushed and teammates get it on their next pull. Plugin updates replace the
@@ -68,11 +69,12 @@ plugin, never the brain, so skills survive every update.
 
 ## Where a skill is visible
 
-- **In Codex:** type `/` in the chat box and the skill is listed as `/gtm-brain-<name>` next to
-  the shipped GTM Brain skills. `$gtm-brain-<name>` mentions it inside a longer prompt. Codex also
+- **In Codex:** type `/` in the chat box and the skill is listed as `/gtmb-<name>` (or `/gtm-brain-<name>` for pre-0.36 skills) next to
+  the shipped GTM Brain skills. `$gtmb-<name>` mentions it inside a longer prompt. Codex also
   picks it by itself when your request matches its description.
+- **In Claude Code:** type `/gtmb-<name>` in a new session (mirrored automatically into `.claude/skills/`).
 - **In a linked project folder** (a folder you connected with `/gtmb-project`): the skill is
-  linked into that folder automatically, at link time and every time a chat starts there, so
+  linked into that folder automatically (`.agents/skills` on Codex, `.claude/skills` on Claude Code), at link time and every time a chat starts there, so
   it is visible there too. Folders inside the brain folder see it without any link.
 - **On the dashboard:** Help, then Ways to work in Codex, under the group "Your skills". Each
   card opens a prepared Codex message.
@@ -116,7 +118,7 @@ enabled = false
 - Codex lists every skill in every chat inside a fixed budget (2 percent of the context window,
   or 8,000 characters). Short descriptions keep that cheap; that is why the tool caps them at
   200 characters. A skill's steps cost nothing until the skill is used.
-- Skills in your personal folder (`~/.agents/skills`) are not GTM Brain skills: they are yours
+- Skills in your personal folder (`~/.agents/skills` on Codex, `~/.claude/skills` on Claude Code) are not GTM Brain skills: they are yours
   alone, GTM Brain does not list them, and an update does not affect them either way.
 - Skills are for the doing (the steps, the inputs, the connector). Interactions (the fixed way
   an outcome is recorded in the brain) are separate and are made only when you ask for one;
