@@ -58,7 +58,7 @@ const projectError = (brain, project) => { if (!project) return null; const know
 const list = a => (Array.isArray(a) ? a : String(a || "").split(",")).map(s => String(s).trim()).filter(Boolean);
 
 /* ---------- the tools ---------- */
-const BRAIN = { type: "string", description: "Absolute path of the brain: the workspace folder you are in (it has brain/admin.md)." };
+const BRAIN = { type: "string", description: "Absolute brain path." };
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
 const strs = description => ({ type: "array", items: { type: "string" }, description });
 const schema = (properties, required = ["brain"]) => ({ type: "object", properties: { brain: BRAIN, ...properties }, required, additionalProperties: false });

@@ -62,7 +62,7 @@ function searchTerms(root, query) {
 // the same names, arguments and results as before; what changed is where they are described.
 const list = a => (Array.isArray(a) ? a : String(a || "").split(",")).map(s => String(s).trim()).filter(Boolean);
 const SCRIPTS = {
-  ...Object.fromEntries(["update_entity", "merge_entities", "archive_entity", "undo_entity_merge"].map(name => [name, args => ["gtm-brain-entities/lifecycle.mjs", [name, JSON.stringify(args)]]])),
+  ...Object.fromEntries(["reconcile_crm_person", "update_entity", "merge_entities", "archive_entity", "undo_entity_merge"].map(name => [name, args => ["gtm-brain-entities/lifecycle.mjs", [name, JSON.stringify(args)]]])),
   compile_apply: ({ context, by, as_of, summary, now, reviewed_cover }) => ["gtm-brain-compile/compile.mjs", ["--checked", "--apply", context, "--by", by, "--as-of", as_of, "--summary", summary, "--now", now, ...(reviewed_cover ? ["--reviewed-cover", reviewed_cover] : [])]],
   new_context: ({ slug, title, rule, project, distinct }) => ["gtm-brain-contexts/contexts.mjs", ["--new", slug, title, rule, ...(project ? ["--project", project] : []), ...(distinct ? ["--distinct", distinct] : [])]],
   fork_context: ({ from, slug, title, filter, project }) => ["gtm-brain-contexts/contexts.mjs", ["--fork", from, slug, title, ...(filter ? ["--filter", filter] : []), ...(project ? ["--project", project] : [])]],

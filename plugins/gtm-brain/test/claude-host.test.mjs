@@ -172,9 +172,16 @@ test("AC1: all shipped gtmb-* skills have matching frontmatter, no skills key in
     const v = spawnSync("claude", ["plugin", "validate", "plugins/gtm-brain"], { cwd: repo, encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
     assert.equal(v.status, 0, v.stderr + v.stdout);
     const out = v.stdout + v.stderr;
-    const found = [...new Set((out.match(/gtm-brain:gtmb-[a-z0-9-]+/g) || []))];
-    assert.equal(found.length, dirs.length, `expected ${dirs.length} validated skills, found ${found.length}`);
-    for (const d of dirs) assert.ok(found.includes(`gtm-brain:${d}`), `missing ${d} in validate output`);
+    let names = [...out.matchAll(/gtm-brain:(gtmb-[a-z0-9-]+)/g)].map(match => match[1]);
+    if (!names.length) {
+      // Recent Claude releases report the manifest result and component inventory separately.
+      const inventory = spawnSync("claude", ["--plugin-dir", P, "plugin", "details", "gtm-brain"], { cwd: repo, encoding: "utf8", timeout: 30000 });
+      assert.equal(inventory.status, 0, inventory.stderr);
+      const skills = inventory.stdout.match(/^\s*Skills \(\d+\) +(.+)$/m);
+      assert.ok(skills, "Claude must list the skills in the plugin under test");
+      names = skills[1].trim().split(/,\s*/);
+    }
+    assert.deepEqual([...new Set(names)].sort(), dirs);
   }
 });
 

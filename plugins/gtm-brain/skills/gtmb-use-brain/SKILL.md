@@ -67,7 +67,7 @@ For entity lookup, CRM name search, misspellings or suspected duplicates, follow
 CRM's appropriate search capability, and keep fuzzy candidates separate from identity changes.
 
 For creating or updating Attio or HubSpot records, associations, list entries, notes or
-follow-up tasks, follow [routine CRM writes](references/crm-writes.md) and its provider guide.
+follow-up tasks, contact merges or confirmed person corrections, follow [routine CRM writes](references/crm-writes.md) and its provider guide.
 Reuse verified account mappings, discover only missing configuration, and confirm the requested
 outcome without repeating successful reads. Before the first write, if its mappings are absent
 from current evidence, recall the relevant context's CRM workflow/configuration. Do not guess

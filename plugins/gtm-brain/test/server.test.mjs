@@ -390,7 +390,7 @@ test("the interactions are the ontology's: none hand-written twice, names and ti
   const onto = await loadOntology(`${P}/ontology/gtm-brain.ossie.json`);
   const { result } = await rpc("tools/list");
   const r = compareCatalog(onto, result.tools);
-  assert.deepEqual(onto.actions.map(a => a.tool_name).sort(), ["add_name", "archive_context", "archive_entity", "compile_apply", "compile_entity", "edit_context", "fork_context", "merge_entities", "new_context", "remember", "undo_entity_merge", "update_entity"]);
+  assert.deepEqual(onto.actions.map(a => a.tool_name).sort(), ["add_name", "archive_context", "archive_entity", "compile_apply", "compile_entity", "edit_context", "fork_context", "merge_entities", "new_context", "reconcile_crm_person", "remember", "undo_entity_merge", "update_entity"]);
   assert.deepEqual(r.renameCandidates, [], "no act_ names"); assert.deepEqual(r.missingInHost.sort(), [], "every interaction is offered to a chat, the summary writers included (0.35.0)"); assert.deepEqual(r.duplicates, []);
   assert.ok(!r.extra.some(x => onto.actions.some(a => a.tool_name === x.name)), "a described interaction is not also hand-written");
   for (const [name, title] of [["new_context", "Opening a context"], ["add_name", "Adding a name"]]) assert.equal(result.tools.find(t => t.name === name).title, title);
@@ -829,4 +829,52 @@ test("compile sessions can call only the tools in their catalog", () => {
   assert.ok(!responses.get(1).result.tools.some(tool => tool.name === "check_environment"));
   assert.equal(responses.get(2).error?.code, -32602);
   assert.ok(responses.get(3).result && !responses.get(3).result.isError, JSON.stringify(responses.get(3)));
+});
+
+test("confirmed CRM corrections verify a person and sourced memory, including retries and conflicts", async () => {
+  const brain = mkdtempSync(join(tmpdir(), "gtm-crm-correction-"));
+  execFileSync("bash", [P + "/scripts/gtm-brain-setup/setup.sh", "--company", "Example", "--one-liner", "Fixture", "--owner", "Ann Lee <ann@fixture.test>", "--dashboard", "on-demand"], { cwd: brain });
+  const by = lib.readAdmin(brain).team[0].handle;
+  const context = "offer", name = "Robin Mentor", emails = ["robin@one.test", "r@two.test"];
+  const record_url = "https://app.attio.com/example/person/aaaaaaaa";
+  const correction = "Both addresses are Robin's. Robin mentors in our community.";
+  const prior = lib.appendMemory(brain, context, { authors: [by], content: correction }).rec;
+  const args = { brain, by, context, name, emails, record_url, correction, change: "merge",
+    crm_verified: true, sources: ["memory:" + prior.id] };
+  const run = async extra => {
+    const reply = await call("reconcile_crm_person", { ...args, ...extra });
+    assert.ok(!reply.isError, reply.text);
+    return JSON.parse(reply.text);
+  };
+  const first = await run({ aliases: ["Robin M"] });
+  assert.equal(lib.resolveEntity(lib.readNames(brain), "Robin M")?.id, first.entity);
+  assert.equal(first.status, "resolved", JSON.stringify(first));
+  assert.equal((await run({})).memory, first.memory);
+  for (const email of emails) assert.equal(lib.resolveEntity(lib.readNames(brain), email).id, first.entity);
+  assert.match((await call("query", { brain, object: "reference", search: record_url })).text, new RegExp(first.entity));
+  const evidence = lib.entityFacts(brain, first.entity).evidence.find(m => m.id === first.memory);
+  assert.ok(evidence.source.some(s => s.kind === "memory" && s.ref === prior.id));
+  const pending = await run({ crm_verified: false });
+  assert.equal(pending.status, "crm_pending");
+  assert.equal(lib.resolveEntity(lib.readNames(brain), first.entity).status, "active");
+
+  const retiredUrl = "https://app.attio.com/example/person/bbbbbbbb";
+  const second = lib.addName(brain, "Robin Alternate", { emails: ["alt@two.test"], references: [{ kind: "attio", ref: retiredUrl }] });
+  const third = lib.addName(brain, "Separate Person", { emails: ["third@two.test"] });
+  assert.equal((await run({ emails: [...emails, ...second.emails, ...third.emails] })).status, "brain_identity_pending");
+  assert.equal((await run({ emails: ["unrelated@test.org"], record_url: record_url + "2" })).status, "brain_identity_pending");
+  assert.equal((await run({ emails: [...emails, ...second.emails] })).status, "brain_identity_pending");
+  const merged = await run({ emails: [...emails, ...second.emails], merged_record_urls: [retiredUrl] });
+  assert.equal(merged.entity, first.entity, JSON.stringify(merged));
+  assert.ok(!lib.resolveEntity(lib.readNames(brain), first.entity).references.some(r => r.ref === retiredUrl));
+  assert.equal(lib.resolveEntity(lib.readNames(brain), second.id).id, first.entity);
+  assert.equal(lib.resolveEntity(lib.readNames(brain), third.id).id, third.id);
+
+  // Resume from the durable identity-only state left by an interrupted call.
+  const hubspot = "https://app.hubspot.com/contacts/123/record/0-1/42";
+  const former = lib.addName(brain, "Sam Former", { emails: ["sam@old.test"], references: [{ kind: "hubspot", ref: hubspot }] });
+  const resumed = await run({ change: "correction", name: former.name, emails: former.emails, record_url: hubspot,
+    correction: "Sam left the company.", sources: ["codex:original-confirmation"] });
+  assert.equal(resumed.entity, former.id, JSON.stringify(resumed));
+  assert.ok(lib.entityFacts(brain, former.id).evidence.some(m => m.id === resumed.memory && m.content === "Sam left the company."));
 });
