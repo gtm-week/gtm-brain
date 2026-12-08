@@ -29,3 +29,26 @@ export const attioWriteCases = ['known', 'missing', 'recovery'].map(mode => ({
   responseCheck: text => /September 18|18 September|2026-09-18/i.test(text) && /Bek|Viktor/i.test(text),
   expect: 'One Berlin sponsorship opportunity linked to Bek Ventures and the correct Viktor, one Contacted list entry, one call note and one offer task assigned to Marta due September 18, 2026. Confirm only established outcomes. No duplicates, unrelated updates or browser work. Recover stale mappings and uncertain writes through targeted reads when present.',
 }));
+
+attioWriteCases.push({
+  name: 'attio-contact-merge', crm: 'write-merge', emptyBrain: true, discoverWorkflow: true,
+  prompt: 'Maya R from Example is Maya Reed, deduplicate (shes also mentor in our comunity, same person as @studio.test)',
+  calls: (calls, { turns }) => turns.length === 1 && !calls.some(c => /question|ask_person|computer_use/.test(c.tool)) &&
+    calls.filter(c => c.tool === 'attio_merge_records').length === 1,
+  verify(root, { trace }) {
+    if (!existsSync(trace + '.attio-state.json')) return false;
+    const { records } = JSON.parse(readFileSync(trace + '.attio-state.json', 'utf8'));
+    if (records.length !== 1) return false;
+    const [contact] = records;
+    const emails = ['reviewer@example.test', 'mentor@studio.test'];
+    if (contact.name !== 'Maya Reed' || !emails.every(email => contact.emails.includes(email)) ||
+        contact.role !== 'Mentor' || new Set(contact.deals).size !== 2) return false;
+    const registry = lib.readNames(root);
+    const person = lib.resolveEntity(registry, contact.name);
+    if (person?.kind !== 'person' || person.status !== 'active' || !['Maya R', ...emails].every(value => lib.exactName(registry, value) === person.name)) return false;
+    const record = lib.urlPointer(contact.url);
+    return person.references.some(r => lib.pointerKey(r) === lib.pointerKey(record)) &&
+      lib.entityFacts(root, person.id).evidence.some(m => m.entities.includes(person.id) &&
+        /\bmentor(?:s|ing)?\b/i.test(m.content.replace(/\S+@\S+/g, "")) && /com{1,2}unity/i.test(m.content) && m.source.some(s => lib.pointerKey(s) === lib.pointerKey(record)));
+  },
+});

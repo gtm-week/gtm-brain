@@ -2,7 +2,6 @@
 // Structured lifecycle input; identity format and commits belong to the library.
 //   node lifecycle.mjs <root> merge_entities '{"source": "...", "target": "...", "confirmed": true, "by": "ann"}'   one call: preview, then apply when nothing needs a choice
 //   node lifecycle.mjs <root> answer_question '{"question": "m_...", "answer": "..."}'                               closes an open question; '{}' lists them
-import { reconcileCrmPerson } from "../../lib/crm-person.mjs";
 import * as lib from "../../lib/brain.mjs";
 import { mergeConfirmed, answerQuestion } from "./confirmed.mjs";
 const [root, operation, input] = process.argv.slice(2);
@@ -12,7 +11,7 @@ const merge = (root, { confirmed, ...args }) => {
   if (confirmed && args.as_of) throw new Error("Pass confirmed or as_of, not both");
   return confirmed ? mergeConfirmed(root, args) : lib.mergeEntities(root, args);
 };
-const operations = { reconcile_crm_person: reconcileCrmPerson, update_entity: lib.updateEntity, merge_entities: merge, archive_entity: lib.archiveEntity, undo_entity_merge: lib.undoEntityMerge, answer_question: answerQuestion };
+const operations = { update_entity: lib.updateEntity, merge_entities: merge, archive_entity: lib.archiveEntity, undo_entity_merge: lib.undoEntityMerge, answer_question: answerQuestion };
 const plain = operation === "answer_question";   // its reply is a line for the person, not a record
 try {
   if (!operations[operation]) throw new Error("Unknown entity operation");

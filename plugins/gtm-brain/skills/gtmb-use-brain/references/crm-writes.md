@@ -48,7 +48,14 @@ Batch genuinely new mappings with the outcome at the end; do not save unchanged 
 - A timeout may follow a committed write. Resolve whether it happened before retrying a
   create; never blindly replay a non-idempotent write. If still uncertain, report that uncertainty
   and the unfinished part. Preserve successful work and do not claim all steps succeeded.
-- Use the confirmed person correction procedure below for person corrections. Save other outcomes and new mappings through one remember batch. When the
+- After a person confirms a contact merge, finish it in Brain in the same turn. Use the
+  surviving CRM record and its confirmed emails to find the person. Use `add_name` or
+  `update_entity` to keep all emails and the surviving record URL on one person. If two
+  Brain identities match the confirmed pair, use `merge_entities`. Ask only about a new conflict.
+  Save the correction and any role with `remember`, naming the person in `people` and citing
+  the surviving record. Check that each email resolves to that person ID and the linked memory
+  contains the fact. If either system is unfinished, say which step is pending.
+- Save the other relevant outcomes and new mappings together through one remember batch. When the
   meeting-capture procedure requires an anchor first, retain that prerequisite, then batch the
   linked outcomes. Give a short result with returned source links. Do not add dashboard, broad
   enrichment, sync or summary-compilation work.
@@ -68,20 +75,6 @@ check, act, then record.
 
 A timeout with an unresolved write is neither: resolve it first, or report the uncertainty and do
 not make the second call.
-
-## Confirmed person corrections
-
-After a verified contact merge, alias change or correction about a specific person, call
-reconcile_crm_person once per person. Use the surviving record URL, confirmed emails, the
-person’s words, context and confirmation source. For repairs cite memory:<original ID> too.
-Use change=merge only when the person confirmed those exact identities are one. Resolve a
-timeout in the connector first. A pending deletion stays pending. Ordinary bulk field
-backfills follow the batch procedure above. A company interaction records its own outcome;
-its receipt alone cannot establish the Brain identity.
-
-Report “Resolved in CRM and Brain” only for status resolved, with the entity and memory IDs.
-For brain_identity_pending report “CRM updated · Brain identity pending” with the provider and
-reason. Retry only reconciliation. Ask only about a conflict the earlier confirmation leaves open.
 
 ## Provider details
 

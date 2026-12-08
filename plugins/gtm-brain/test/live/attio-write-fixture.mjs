@@ -22,6 +22,7 @@ export const attioWriteTools = [
   tool('list_tasks', 'Read current tasks linked to a record', { record_id: string }, ['record_id']),
 ];
 export function createAttioWriteFixture(mode = 'known') {
+  if (mode === 'merge') return contactMergeFixture();
   const link = id => `https://crm.fixture.test/workspace-fixture/${id}`;
   const state = { workspace: mapping.workspace, records: [
     { id: 'company-1', object: 'companies', name: 'Bek Ventures', domain: 'bek.fixture.test', url: link('company-1') },
@@ -95,4 +96,27 @@ export function verifyAttioMapping(memories, staleIds = []) {
   return mappings.some(m => ['sponsors-berlin', 'Contacted', 'Lead'].every(s => m.content.includes(s)) && m.source?.some(s => s.kind === 'attio')
     && `${m.content} ${JSON.stringify(m.source)}`.includes('workspace-fixture'))
     && !mappings.some(m => staleIds.includes(m.id));
+}
+
+// A completed Attio merge retires both inputs and returns a new record ID.
+function contactMergeFixture() {
+  const records = [
+    { id: 'a', name: 'Maya R', company: 'Example', emails: ['reviewer@example.test'], deals: ['one'] },
+    { id: 'b', name: 'Maya Reed', company: 'Studio', emails: ['mentor@studio.test'], deals: ['two'], role: 'Mentor' },
+  ];
+  const tools = [...attioWriteTools.filter(t => /whoami|search_records|get_records_by_ids/.test(t.name)),
+    tool('merge_records', 'Merge two people. The primary record takes precedence. Returns a new record ID.',
+      { object, primary_record_id: string, secondary_record_id: string }, ['object', 'primary_record_id', 'secondary_record_id'], true)];
+  return { tools, state: { records }, call(name, a) {
+    if (name === 'attio_whoami') return { workspace: 'fixture' };
+    if (name === 'attio_search_records') return { records: records.filter(r =>
+      [r.name, r.company, ...r.emails].some(v => v.toLowerCase().includes(a.query.toLowerCase()))) };
+    if (name === 'attio_get_records_by_ids') return { records: records.filter(r => a.ids.includes(r.id)) };
+    const primary = records.find(r => r.id === a.primary_record_id), secondary = records.find(r => r.id === a.secondary_record_id);
+    if (name !== 'attio_merge_records' || a.object !== 'people' || !primary || !secondary || primary === secondary) return { error: 'Invalid merge' };
+    const id = '11111111-2222-4333-8444-555555555555';
+    records.splice(0, 2, { ...secondary, ...primary, id, emails: [...primary.emails, ...secondary.emails],
+      deals: [...primary.deals, ...secondary.deals], url: 'https://app.attio.com/fixture/person/' + id });
+    return { new_record_id: id, merge_status: 'completed' };
+  } };
 }
