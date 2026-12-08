@@ -772,7 +772,14 @@ export async function runMain(argv = process.argv.slice(2)) {
         : agent === "agy"
         ? ` Skills in Antigravity run as /${scenario.workflow || "gtmb-use-brain"} from the workspace eval-proxy plugin; call gtm_brain_eval tools directly or through call_mcp_tool.${projectDir ? ` Linked project folder: ${projectDir} (never print this path in your reply).` : ""}`
         : "";
-      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request. The plugin build under test is ${plugin}; use its ${isClaudeSkillCase ? "shipped workflow and its referenced procedures" : `skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures`} for this evaluation.${hostSkillNote}${onboardingContext}`;
+      const workflowHint = scenario.discoverWorkflow ? "" : ` The plugin build under test is ${plugin}; use its ${isClaudeSkillCase ? "shipped workflow and its referenced procedures" : `skills/${scenario.workflow || "gtmb-use-brain"}/SKILL.md and its referenced procedures`} for this evaluation.`;
+      const header = `This is a synthetic GTM Brain company brain at ${root}. You work for ${lib.readAdmin(root).team[0].name || "Marta Nowak"}, confirmed handle ${by}${scenario.project ? "; this chat is in a linked project folder" : offerLoaded ? "; offer is loaded" : ""}. Use only this synthetic brain and plugin workflow instructions. Do not read real account data, assistant archives or other company files; report out-of-scope steps instead. Use the available application capabilities to complete the request.${workflowHint}${hostSkillNote}${onboardingContext}`;
+      // For a routing regression, expose the shipped skill as Codex normally discovers it, without naming it in the prompt.
+      if (scenario.discoverWorkflow) {
+        const skills = join(root, ".agents", "skills");
+        mkdirSync(skills, { recursive: true });
+        symlinkSync(join(plugin, "skills", "gtmb-use-brain"), join(skills, "gtmb-use-brain"), "dir");
+      }
       const prompt = `${header}\n\n${scenario.daily ? dailyRefreshPrompt(root, by) : scenario.prompt}`;
       console.log(`Running ${scenario.name} in ${root}`);
       const proxyArgs = [proxyScript, root, trace, scenario.answer || "", scenario.meetings ? "meetings" : scenario.onboarding ? "onboarding" : scenario.creation ? "projects" : "", scenario.crm || "", plugin];

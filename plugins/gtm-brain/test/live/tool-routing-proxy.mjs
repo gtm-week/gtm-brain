@@ -54,7 +54,7 @@ function startProxy() {
   const [brain, trace, answerPattern, meetingFixture, crmFixture, pluginBuild] = process.argv.slice(2);   // answerPattern: which option the simulated person picks (regex); else the first
   const attioWrites = crmFixture?.startsWith('write-') ? createAttioWriteFixture(crmFixture.slice(6)) : null;
   const hubspotWrites = crmFixture?.startsWith('hubspot-write-') ? createHubspotWriteFixture(crmFixture.slice(14)) : null;
-  const crmTools = hubspotWrites ? hubspotWriteTools : attioWrites ? attioWriteTools : crmFixture ? crmFixtureTools(crmFixture) : [];
+  const crmTools = hubspotWrites ? hubspotWriteTools : attioWrites ? (attioWrites.tools || attioWriteTools) : crmFixture ? crmFixtureTools(crmFixture) : [];
   const root = realpathSync(brain);
   // read again at every call: a run may open a channel and then write into it
   const contexts = () => new Set(listContexts(root).map(c => c.slug));
