@@ -164,7 +164,7 @@ summary is written when you ask about it. When you want a specific workflow:
 | Set up ZYNT from what the brain knows, through ZYNT's plugin: say "Set up ZYNT for me" | `/gtmb-zynt-setup` |
 | Connect Freckle and build its first list of target companies and people from the brain | `/gtmb-freckle-setup` |
 | Connect Clay and find the target companies and people the brain names | `/gtmb-clay-setup` |
-| Connect Woodpecker and save one email sequence written from the brain as a draft | `/gtmb-woodpecker-setup` |
+| Connect Woodpecker, prepare a sender and prospects, and save a draft from the brain | `/gtmb-woodpecker-setup` |
 | Connect Surfer and brief the first article from what the brain knows | `/gtmb-surfer-setup` |
 | Connect HeyReach and get LinkedIn messages written from the brain | `/gtmb-heyreach-setup` |
 | Add a PDF, image or deck to the brain | drop it in the chat and say what it belongs to; no command |

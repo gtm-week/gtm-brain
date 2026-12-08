@@ -8,7 +8,8 @@ import { resolve, dirname, join } from 'node:path';
 const P = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const R = resolve(P, '../..');
 const file = join(P, 'skills/gtmb-woodpecker-setup/SKILL.md');
-const skill = readFileSync(file, 'utf8');
+const skill = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const mcpReference = readFileSync(join(dirname(file), 'references/mcp.md'), 'utf8');
 
 test('the Woodpecker setup skill follows the shipped-skill template: name, links, openai.yaml, catalog and docs', () => {
   assert.match(skill, /^---\nname: gtmb-woodpecker-setup\n/);
@@ -21,19 +22,22 @@ test('the Woodpecker setup skill follows the shipped-skill template: name, links
 });
 
 test('the hosted MCP is added on the person\'s yes and the sign-in stays theirs, no key or Docker', () => {
-  assert.match(skill, /codex mcp add woodpecker --url https:\/\/api\.woodpecker\.co\/mcp\/v1/);
+  assert.match(mcpReference, /codex mcp add woodpecker --url https:\/\/api\.woodpecker\.co\/mcp\/v1/);
   assert.match(skill, /Never run the login yourself/);
   assert.match(skill, /Never ask for a Woodpecker API key or offer the Docker server/);
 });
 
 test('a campaign is saved as a draft and never started', () => {
   assert.match(skill, /never calls `runCampaign`/);
-  assert.match(skill, /if it is RUNNING, call `pauseCampaign` at once/);
-  assert.match(skill, /never adds, updates or deletes prospects/);
+  assert.match(skill, /require `DRAFT` before any follow-up, edit or enrollment/);
+  assert.match(skill, /If the campaign you just created is RUNNING, call `pauseCampaign` at once/);
+  assert.match(skill, /Import only with approval/);
+  assert.match(skill, /Enroll only the approved list in a\s+verified DRAFT/);
+  assert.match(skill, /deletes anything, overwrites existing prospect\s+data/);
 });
 
 test('an agency account acts on the chosen client company only', () => {
-  assert.match(skill, /pass that `companyId` on every call after/);
+  assert.match(skill, /pass that `companyId` on every account-scoped call after/);
 });
 
 test('Woodpecker ends up in the brain tools: a read test with mark_tool, a note naming it, then check_tools', () => {
