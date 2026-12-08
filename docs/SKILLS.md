@@ -18,7 +18,7 @@ Start here. One command creates the brain; the rest connect what you already use
 | Set up CRM fields and operating rules | `/gtmb-crm-fields` | "set up our CRM fields" |
 | Connect ZYNT buying signals and put the brain's companies and people on ZYNT lists | `/gtmb-zynt-setup` | "set up ZYNT for me" |
 | Connect Freckle and build a first list of target companies and people | `/gtmb-freckle-setup` | "set up Freckle for me" |
-| Connect Woodpecker, see how campaigns perform, draft one email sequence | `/gtmb-woodpecker-setup` | "set up Woodpecker for me" |
+| Connect Woodpecker, prepare a sender and prospects, and save a draft (contributed by Damian Lilla at [Woodpecker](https://woodpecker.co/)) | `/gtmb-woodpecker-setup` | "set up Woodpecker for me" |
 | Connect Surfer, get topics from your notes, brief a first article | `/gtmb-surfer-setup` | "set up Surfer for me" |
 | Connect HeyReach, see how LinkedIn campaigns do, get messages to paste in | `/gtmb-heyreach-setup` | "set up HeyReach for me" |
 | Update GTM Brain | `/gtmb-configure` | "update GTM Brain" |
