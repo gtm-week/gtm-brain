@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTM Brain: Clean CRM"
+  short_description: "Review CRM contacts, trace their source and propose routing"
+  default_prompt: "Use $gtmb-clean-crm to review the 50 most recently active contacts with no relationship type. Show the proposed changes and evidence together."

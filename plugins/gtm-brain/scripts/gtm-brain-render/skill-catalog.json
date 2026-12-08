@@ -153,6 +153,15 @@
     "example": "What should I focus on today?"
   },
   {
+    "id": "gtmb-clean-crm",
+    "group": "daily",
+    "role": "everyday",
+    "featured": false,
+    "title": "Clean CRM",
+    "description": "Review contact sources, relationship strength and routing using the lesson by Mateusz Sekta (Vanderbuild).",
+    "example": "Review the 50 most recently active contacts with no relationship type."
+  },
+  {
     "id": "gtmb-housekeeping",
     "group": "daily",
     "role": "everyday",
