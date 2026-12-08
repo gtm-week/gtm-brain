@@ -23,6 +23,10 @@ and authorization are theirs. The hosted MCP uses browser authorization.
   `claude mcp add --transport http woodpecker https://api.woodpecker.co/mcp/v1`, then
   have the person select Woodpecker in `/mcp` and authorize.
 
+- **Antigravity.** With approval, register the server with
+  `agy mcp add --type http woodpecker https://api.woodpecker.co/mcp/v1`. The person signs in
+  under **MCP Servers > Authenticate** and opens a new chat.
+
 In Codex desktop, if the tools are still missing in the new chat, check the Woodpecker
 entry in **Settings > Plugins > MCPs**. In the CLI, use `/mcp` to check connection status and
 start a new session if the tools are still missing after authorization. For a different

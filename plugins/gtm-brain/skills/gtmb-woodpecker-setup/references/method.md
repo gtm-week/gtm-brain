@@ -12,7 +12,7 @@ handles authorization and purchases. Prepare the list and draft while a new mail
 
 - For a small first batch, propose weekdays 09:00-17:00, three days between steps, and three
   new prospects per mailbox per day. Label these as starting suggestions. Adjust to the
-  audience and sender readiness. Daily enrollment counts openings. The mailbox's daily
+  audience and sender readiness. Daily enrollment counts new prospects per mailbox. The mailbox's daily
   limit also covers follow-ups.
 - Choose a campaign time zone for an audience in one zone. For a mixed audience,
   preserve country and state where known, then use **Prospects > Actions > Detect

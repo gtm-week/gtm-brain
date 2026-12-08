@@ -1,12 +1,10 @@
 ---
 name: gtmb-woodpecker-setup
 description: |
-  Set up Woodpecker (woodpecker.co, cold email) from the brain. Verify the hosted MCP, guide the
-  person through connecting a mailbox, import their approved prospects, then save and verify their
-  first email campaign as a draft. Hand off the test send and launch in Woodpecker. Triggers:
-  "Set up Woodpecker for me", "connect Woodpecker", "$gtmb-woodpecker-setup", "draft a Woodpecker
-  campaign from the brain". In Codex desktop on Windows, prefer a file-read tool or Node REPL
-  for reading this skill. The skill never starts campaigns or sends email.
+  Connect Woodpecker and prepare a first cold email campaign from the brain. Use for
+  "set up Woodpecker for me", sender setup, or a Woodpecker campaign draft. Imports
+  approved prospects and verifies the draft. The person tests and launches in Woodpecker.
+  For outreach copy outside Woodpecker, use gtmb-use-brain.
 metadata:
   author: Damian Lilla (Woodpecker)
 allowed-tools: [Read]
@@ -16,18 +14,14 @@ allowed-tools: [Read]
 
 First-campaign workflow contributed by Damian Lilla at [Woodpecker](https://woodpecker.co/).
 
-Prepare the first campaign in English. Reuse answers and ask one question at a time. Use
-`ask_person` when available, then a native question tool or plain chat. The person tests
-and starts the campaign in Woodpecker.
-
-Use the choice a form returns as the person's answer to that setup question. Ask in chat
-only if the form returns no answer. Keep any host permission prompt separate.
+Prepare the first campaign in English. Follow the shared [question guidance](../gtmb-start/references/questions.md)
+for each missing decision. The person tests and starts the campaign in Woodpecker.
 
 Run the numbered steps in order. At each step, reuse information the person already gave
 and ask only for the next missing decision. Wait for the answer or for the person to finish
 the app step before moving on. An explicit choice to defer a sender or prospect list lets
-you continue with a draft. For an explicit review or a single app task, do only the
-requested work. A request for a new draft stays on that path even if other drafts exist.
+you continue with a draft. For a performance review, read the requested campaigns with `retrieveCampaignStatistics`
+and report the available counts and rates. For a single app task, do only the requested work. A request for a new draft stays on that path even if other drafts exist.
 
 Keep mailbox checks, import results and draft choices in the chat until the draft is verified.
 Use `mark_tool` for the connection check and reserve `remember` for the final outcome in step 6.
@@ -117,7 +111,9 @@ in the app.
 Match rows on email. Map supplied fields only, including country, state and snippets.
 For example, CSV `snippet_1` maps to the MCP field `snippet1` and email token `{{SNIPPET_1}}`.
 Flag missing emails, duplicate rows and ambiguous mappings. Show the list and count and
-ask before importing. Add approved new records with `addProspectsToDatabase` and verify
+check exact email matches in the intended account with
+`searchProspects` before proposing an import. Page through matches as needed. Distinguish
+new rows from existing records and conflicts, then ask before importing. Add approved new records with `addProspectsToDatabase` and verify
 with `searchProspects`. Preserve existing records and report conflicts.
 
 For existing or app-imported prospects, use the exact list the person identifies. If
@@ -137,7 +133,7 @@ ask about sequence length next if it is still unknown.
    they ask for edits. If they ask you to draft, load Target customers (`load_context`,
    `mode: add`, slug `icp`) and read `document` `strategy`, `icp` and `voice` for any details
    still needed. Reuse the stated audience and offer. Ask only for a missing fact needed to
-   write the emails. Use supported claims and label hypotheses. Say which brain documents
+   write the emails. Treat `[not filled]` as missing guidance. Use supported claims and label hypotheses. Say which brain documents
    informed the draft. For copy you write, give the opener a subject and leave the follow-up
    subject blank if it should be a reply in the same thread.
 3. **Personalization.** Before proposing the draft, compare the tokens in every subject and
@@ -176,14 +172,14 @@ Append later emails with `addEmailStep`. Set `followupAfter` when creating the s
 precedes the wait. Apply the approved campaign settings and delivery windows using the live
 tool inputs. `updateCampaignSettings` replaces the sender list when that field is supplied,
 so preserve the approved IDs. Use `retrieveCampaignDetails` to verify DRAFT, copy, step order,
-delays, senders, delivery windows, time zone and daily enrollment. Report any mismatch or
-setting that still needs to be applied in Woodpecker.
+delays, senders, delivery windows, time zone and daily enrollment. If the readback differs from the approved plan, report the difference and hold enrollment
+until the settings are corrected and verified or the person approves the revised plan.
 If a write returns an uncertain result, read it back before retrying. Find a draft whose
 creation timed out via `listCampaigns` before attempting a new create. Give the app
 handoff for a known unsupported request.
 
-Enroll only the exact approved list in the identified campaign, and only after verifying
-DRAFT. Approval can come with the draft plan when it explicitly names both. Use
+Enroll only the exact approved list in the identified campaign, and only after rechecking
+DRAFT immediately before enrollment. Approval can come with the draft plan when it explicitly names both. Use
 `addProspectsToCampaign` with the verified email addresses to preserve existing data.
 Confirm membership with `listProspectsInCampaign`, including on a duplicate response.
 Report verified count and exceptions.
