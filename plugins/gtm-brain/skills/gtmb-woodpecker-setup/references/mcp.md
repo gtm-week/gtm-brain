@@ -5,35 +5,27 @@
 If needed, direct the person to [Woodpecker trial signup](https://woodpecker.co/). Sign-in
 and authorization are theirs. The hosted MCP uses browser authorization.
 
+For Claude Code and other command-line hosts, use the registration table below.
+
 - **Codex desktop.** Open **Settings > Plugins**. If Woodpecker is absent, click **Add**
   and choose **MCP server** from the dropdown. Name it `woodpecker`, choose **Streamable HTTP**,
   enter `https://api.woodpecker.co/mcp/v1`, and save. Restart if prompted. Open **MCPs**,
   select **Authenticate** for Woodpecker, sign in to the intended account, and click **Allow**.
   After clicking **Allow**, open a new chat in the same GTM Brain project. Type `$`, select
   **GTM Brain: Set up Woodpecker**, and send. Give this step with the sign-in instructions.
-- **Codex CLI.** Check `codex mcp list`. On the person's yes, register a missing server
-  using the host's normal approval for config writes:
 
-  ```
-  codex mcp add woodpecker --url https://api.woodpecker.co/mcp/v1
-  ```
+With the person's approval, register the hosted server in their chosen CLI.
 
-  If authorization does not open, the person runs `codex mcp login woodpecker`.
-- **Claude Code.** On the person's yes, register it with
-  `claude mcp add --transport http woodpecker https://api.woodpecker.co/mcp/v1`, then
-  have the person select Woodpecker in `/mcp` and authorize.
+| Host | Register | Person signs in |
+| --- | --- | --- |
+| Codex CLI | `codex mcp add woodpecker --url https://api.woodpecker.co/mcp/v1` | `codex mcp login woodpecker` |
+| Claude Code | `claude mcp add --transport http woodpecker https://api.woodpecker.co/mcp/v1` | Select Woodpecker in `/mcp` and authorize. |
+| Antigravity | `agy mcp add --type http woodpecker https://api.woodpecker.co/mcp/v1` | Open **MCP Servers > Authenticate**. |
 
-- **Antigravity.** With approval, register the server with
-  `agy mcp add --type http woodpecker https://api.woodpecker.co/mcp/v1`. The person signs in
-  under **MCP Servers > Authenticate** and opens a new chat.
-
-In Codex desktop, if the tools are still missing in the new chat, check the Woodpecker
-entry in **Settings > Plugins > MCPs**. In the CLI, use `/mcp` to check connection status and
-start a new session if the tools are still missing after authorization. For a different
-account, disconnect the existing Woodpecker OAuth session and have the person sign in
-to the intended account.
-
-[Woodpecker connection guide for ChatGPT and Codex](https://developers.woodpecker.co/docs/mcp/connect-openai/)
+After authorization, open a new chat. If tools are still missing, check **Settings > Plugins > MCPs**
+in Codex desktop or `/mcp` in Claude Code. To switch accounts, disconnect the existing Woodpecker
+OAuth session and sign in to the intended account.
+[Woodpecker desktop connection guide](https://developers.woodpecker.co/docs/mcp/connect-openai/)
 
 ## App links
 
@@ -70,15 +62,15 @@ failed write. When the request is entirely an app action, give the path before a
 | --- | --- |
 | Add an IF condition or YES/NO paths | In **Sequence**, use **+ > Add condition** after the relevant step and configure both paths. For an open-based condition, turn on open tracking on the preceding email. Offer to prepare the linear steps before the branch, then hand off. |
 | Multichannel sequence with manual tasks, phone or SMS | Use **Sequence > +** and select the task type. The hosted MCP has no create or add tools for those steps. The public campaign API also documents read limitations for campaigns with manual tasks and IF conditions. |
-| Connect or buy mailboxes or domains, change a connected mailbox's daily sending limit, or manage warm-up | Use **Settings > Accounts** and the mailbox's settings or **Warm-up** tab. Codex can list eligible senders and assign one to a draft. Campaign daily enrollment counts new prospects per mailbox. The mailbox sending limit also covers follow-ups. |
-| Change an existing follow-up delay | Edit the wait in **Sequence**. Codex can set the delay on the preceding step at creation and update delivery windows later. |
-| Count only working days, change catch-all handling, or switch to prospect-timezone mode | Use the campaign's **Settings** tab. Codex can set the campaign's default timezone and daily enrollment. |
+| Connect or buy mailboxes or domains, change a connected mailbox's daily sending limit, or manage warm-up | Use **Settings > Accounts** and the mailbox's settings or **Warm-up** tab. The hosted MCP can list eligible senders and assign one to a draft. Campaign daily enrollment counts new prospects per mailbox. The mailbox sending limit also covers follow-ups. |
+| Change an existing follow-up delay | Edit the wait in **Sequence**. The hosted MCP can set the delay on the preceding step at creation and update delivery windows later. |
+| Count only working days, change catch-all handling, or switch to prospect-timezone mode | Use the campaign's **Settings** tab. The hosted MCP can set the campaign's default timezone and daily enrollment. |
 | Customize one email for one prospect or configure same-domain auto-pause | Use **Preview** in the new editor for per-prospect copy. Use the campaign's **Settings** for same-domain auto-pause. The hosted MCP changes shared email versions and has no same-domain auto-pause setting. |
 | Detect prospect timezones | Use **Detect timezone** in **Prospects**. |
 | Import a CSV or use Lead Finder from the app | Use **Prospects** to prepare a list or **Manage prospects** on a draft. The setup skill can import approved records and snippets to the prospect database, then enroll the approved list after verifying DRAFT. Campaign-side prospect writes can trigger configured outreach on other statuses. |
 | Send a test campaign | Open the draft and click **Send test campaign**. Use an address the person controls. |
 
-If the person says "multichannel" without naming the steps, ask which channels or tasks they
+If the person says "multichannel" without naming the steps, ask which sequence steps they
 mean. The hosted MCP exposes specific LinkedIn actions (profile visits, connection requests,
 direct messages and InMail). A linear email and LinkedIn mix is documented in the public API.
 Check the live tool requirements for the requested actions and LinkedIn account before
@@ -87,7 +79,8 @@ tasks go to **Sequence**.
 
 ## Verified on a new standalone trial
 
-On December 1, 2026, the hosted MCP in Codex could:
+The December 1, 2026 trial used Codex. These results cover that host only.
+Claude Code and Antigravity were outside the trial. The trial verified these operations:
 
 - List campaigns, prospects and campaign-eligible SMTP mailboxes on an empty trial.
 - Create an email campaign as DRAFT without any mailbox ID, add a follow-up, and read

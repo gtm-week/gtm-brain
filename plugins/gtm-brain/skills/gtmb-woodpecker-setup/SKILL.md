@@ -29,7 +29,7 @@ If GTM Brain raises a question about filing a note, matching a name or linking a
 continue the Woodpecker setup and leave that question for a separate housekeeping session.
 Ask the person only for decisions, approvals or missing information required for this setup.
 
-In Codex desktop, use the GTM Brain and Woodpecker MCP tools for setup. Use attachments,
+Use the GTM Brain and Woodpecker MCP tools for setup. Use attachments,
 pasted text, a file-read tool or Node REPL (`node:fs/promises`) for local files. Avoid shell
 commands during the walkthrough. If direct file access is unavailable, offer pasted text
 or CSV import in Woodpecker. Open a reference only if the requested operation needs detail
@@ -37,7 +37,7 @@ beyond the steps below.
 
 ## 1. Route and connect
 
-For IF branches or manual channels, give **Sequence > +** and the relevant condition or
+For IF branches or manual tasks, give **Sequence > +** and the relevant condition or
 task type. For mailbox connections, daily sending limits and warm-up, give **Settings >
 Accounts**. For prospect time zone detection, give **Prospects > Actions > Detect timezone**.
 For existing follow-up waits, give **Sequence**. For prospect-time-zone mode and same-domain
@@ -46,7 +46,8 @@ draft and keep conditional follow-ups out of the linear draft. Use the live tool
 and [capability notes](references/mcp.md#where-to-go-for-unsupported-actions) for other cases.
 
 If Woodpecker's tools are callable, go to the read test. Otherwise ask whether the person
-wants to connect. In Codex desktop, give these steps together:
+wants to connect. For Claude Code, Antigravity or the CLI, use the [host setup instructions](references/mcp.md#connect-the-hosted-mcp).
+In Codex desktop, give these steps together:
 
 1. Open **Settings > Plugins**. If Woodpecker is absent, click **Add** and choose **MCP server**
    from the dropdown. Name it `woodpecker`, choose **Streamable HTTP**, enter
