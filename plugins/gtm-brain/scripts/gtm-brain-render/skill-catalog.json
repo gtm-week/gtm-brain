@@ -162,6 +162,15 @@
     "example": "Review the 50 most recently active contacts with no relationship type."
   },
   {
+    "id": "gtmb-warm-network",
+    "group": "daily",
+    "role": "everyday",
+    "featured": false,
+    "title": "Warm Network",
+    "description": "Review due relationships and prepare follow-ups using the lesson by Mateusz Sekta (Vanderbuild).",
+    "example": "Review today's warm network and show planned messages in chat."
+  },
+  {
     "id": "gtmb-housekeeping",
     "group": "daily",
     "role": "everyday",
