@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTM Brain: Warm Network"
+  short_description: "Review due relationships and prepare personal follow-ups"
+  default_prompt: "Use $gtmb-warm-network to review today's due contacts and show the planned messages in chat."

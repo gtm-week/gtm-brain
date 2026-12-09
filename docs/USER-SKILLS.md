@@ -8,7 +8,7 @@ plugin, is a pull request: see [skill-template/](skill-template/README.md).
 
 A skill is a folder with a `SKILL.md` file that tells Codex or Claude Code how to do one kind of work the same
 way every time (draft the weekly account update, prepare a Circle event, run the sales review).
-GTM Brain ships thirty-three of them (`/gtmb-todo`, `/gtmb-sync`, `/gtmb-deepdive`, ..., or `/gtm-brain:gtmb-todo` in Claude Code). From
+GTM Brain ships thirty-four of them (`/gtmb-todo`, `/gtmb-sync`, `/gtmb-deepdive`, ..., or `/gtm-brain:gtmb-todo` in Claude Code). From
 0.22.0 you can add your own. They live inside your company brain folder, they show in Codex and Claude Code
 next to the shipped ones, they reach everyone who shares the brain, and
 no GTM Brain update ever touches them.
