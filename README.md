@@ -24,7 +24,7 @@ about your business and connects your tools, one short question at a time.
 To connect a tool later, say "connect my tools" or "set up Clay for me". A tool connects only
 on your yes.
 
-For relationship and deal fields in Attio or HubSpot, use `/gtmb-crm-fields` by Mateusz Sekta (Vanderbuild). You can start with an empty ICP.
+For relationship and deal fields in Attio or HubSpot, use `/gtmb-crm-fields` by Mateusz Sekta (Vanderbuild). You can start with an empty ICP. Run their follow-up lesson with `/gtmb-clean-crm` to review contact sources, relationships and routing in batches.
 
 ## 3. Set it up
 
