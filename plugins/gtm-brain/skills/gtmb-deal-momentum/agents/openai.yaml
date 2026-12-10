@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTM Brain: Deal Momentum"
+  short_description: "Review stalled deals and propose the owner's next step"
+  default_prompt: "Use $gtmb-deal-momentum to review our open deals. Show a pipeline brief with proposed next steps and evidence, without drafting."
