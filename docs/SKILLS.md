@@ -1,6 +1,6 @@
 # The shipped skills
 
-Thirty-four skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
+Thirty-five skills ship with GTM Brain. A skill is one sitting of work you start in a Codex chat
 opened in the brain's folder: type its command, `/gtmb-<name>`, or say the sentence beside it.
 For the difference from a workflow, your own skill and an interaction see
 [How GTM Brain works: Skills, projects and interactions](HOW-IT-WORKS.md#skills-projects-and-interactions).
@@ -66,6 +66,7 @@ in full before every email, plan and page; the other five produce work from thos
 | `/gtmb-use-zynt` | Read the news and signals on your ZYNT lists against the brain: who has a reason to hear from you now, what ZYNT knows about an account. | "signals for me", "any news on my list?" |
 | `/gtmb-clean-crm` | Review contact sources, relationships and owners in batches. | "clean up our unclassified CRM contacts" |
 | `/gtmb-warm-network` | Choose a reason to reconnect with due contacts. | "review today's warm network" |
+| `/gtmb-deal-momentum` | Find stalled deals and propose an owner task or a follow-up. | "review the stalled deals in our pipeline" |
 | `/gtmb-housekeeping` | Tidy names and gaps one question at a time: first names without a surname, names that may be the same, required fields nobody stated. | "let's do housekeeping" |
 | `/gtmb-workflow` | Create a workflow (a playbook), check it, switch it on, start a run and advance through its steps and gates. | "start the outbound workflow", "make a playbook for ..." |
 | `/gtmb-interaction` | Propose an action you repeat in your own tool; after APPROVE Codex does it and records it the same way every time. List or run the ones you have. | "propose an interaction for moving a deal in HubSpot" |

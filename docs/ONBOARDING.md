@@ -162,6 +162,7 @@ summary is written when you ask about it. When you want a specific workflow:
 | Draft a tone of voice: first whose it is (the company's, yours or a team's), then from writing that fits, tested on one fresh email or post; `voice.md` for the company; offered at the end of setup, skippable, run again any time | `/gtmb-voice` |
 | Review and classify CRM contacts | `/gtmb-clean-crm` |
 | Plan follow-ups for due relationships | `/gtmb-warm-network` |
+| Review stalled deals and their next steps | `/gtmb-deal-momentum` |
 | Set up CRM fields and operating rules in Attio or HubSpot | `/gtmb-crm-fields` |
 | Set up ZYNT from what the brain knows, through ZYNT's plugin: say "Set up ZYNT for me" | `/gtmb-zynt-setup` |
 | Connect Freckle and build its first list of target companies and people from the brain | `/gtmb-freckle-setup` |

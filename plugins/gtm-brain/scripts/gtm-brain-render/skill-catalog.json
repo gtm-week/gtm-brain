@@ -171,6 +171,15 @@
     "example": "Review today's warm network and show planned messages in chat."
   },
   {
+    "id": "gtmb-deal-momentum",
+    "group": "daily",
+    "role": "everyday",
+    "featured": false,
+    "title": "Deal Momentum",
+    "description": "Review stalled deals and prepare owner tasks or follow-ups using the lesson by Mateusz Sekta (Vanderbuild).",
+    "example": "Review our open deals and show planned next steps without drafting."
+  },
+  {
     "id": "gtmb-housekeeping",
     "group": "daily",
     "role": "everyday",
