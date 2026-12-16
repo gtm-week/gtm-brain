@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="528" viewBox="0 0 344 528"
+  role="img" aria-labelledby="title description" font-family="Arial, sans-serif" font-size="16" fill="#152e3b">
+  <title id="title">How a correction changes Nolan’s brief</title>
+  <desc id="description">Original claim · shared. Nolan’s pilot covers two teams. The source is the original rep note. Claim revision and source ID. Casey chooses Correct. “We want to try this with three teams.” New wording and prior revision. Postgres · shared. The current claim says three. The first version and note remain. Current claim with source link. Jo asks for a brief. The brief says three teams. A comment cannot change that.</desc>
+  <rect width="344" height="528" rx="14" fill="#ffffff"/>
+  <g transform="translate(12 10)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Original claim · shared</text>
+    <text x="14" y="51">Nolan’s pilot covers two teams.</text>
+    <text x="14" y="72">The source is the original rep note.</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">Claim revision and source ID</text>
+  </g>
+  <g transform="translate(12 150)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Casey chooses Correct</text>
+    <text x="14" y="51">“We want to try this with</text>
+    <text x="14" y="72">three teams.”</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">New wording and prior revision</text>
+  </g>
+  <g transform="translate(12 290)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Postgres · shared</text>
+    <text x="14" y="51">The current claim says three.</text>
+    <text x="14" y="72">The first version and note remain.</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">Current claim with source link</text>
+  </g>
+  <g transform="translate(12 430)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Jo asks for a brief</text>
+    <text x="14" y="51">The brief says three teams.</text>
+    <text x="14" y="72">A comment cannot change that.</text>
+  </g>
+</svg>

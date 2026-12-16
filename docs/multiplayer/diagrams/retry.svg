@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="528" viewBox="0 0 344 528"
+  role="img" aria-labelledby="title description" font-family="Arial, sans-serif" font-size="16" fill="#152e3b">
+  <title id="title">One callback after a lost response</title>
+  <desc id="description">Casey saves the call. Nolan asked for a callback. Casey picks Friday at 10 in Vienna. Report, work revision and key. Postgres · shared. One commit saves the report, callback and receipt together. Reply lost after commit. Casey chooses Retry save. The browser keeps the exact words and the key for the first save. Same key and unchanged report. Service checks access again. The receipt identifies one callback. Feedback and the CRM task stay open.</desc>
+  <rect width="344" height="528" rx="14" fill="#ffffff"/>
+  <g transform="translate(12 10)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Casey saves the call</text>
+    <text x="14" y="51">Nolan asked for a callback.</text>
+    <text x="14" y="72">Casey picks Friday at 10 in Vienna.</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">Report, work revision and key</text>
+  </g>
+  <g transform="translate(12 150)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Postgres · shared</text>
+    <text x="14" y="51">One commit saves the report,</text>
+    <text x="14" y="72">callback and receipt together.</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">Reply lost after commit</text>
+  </g>
+  <g transform="translate(12 290)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Casey chooses Retry save</text>
+    <text x="14" y="51">The browser keeps the exact words</text>
+    <text x="14" y="72">and the key for the first save.</text>
+    <path d="M22 89 V133 M16 126 L22 133 L28 126" fill="none" stroke="#14685f" stroke-width="2.5"/>
+    <text x="40" y="119" fill="#115951">Same key and unchanged report</text>
+  </g>
+  <g transform="translate(12 430)">
+    <rect width="320" height="88" rx="10" stroke="#81bbb5" fill="#e5f6f2"/>
+    <text x="14" y="25" font-size="18" font-weight="bold">Service checks access again</text>
+    <text x="14" y="51">The receipt identifies one callback.</text>
+    <text x="14" y="72">Feedback and the CRM task stay open.</text>
+  </g>
+</svg>

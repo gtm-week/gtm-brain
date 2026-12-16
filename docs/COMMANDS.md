@@ -51,7 +51,7 @@ run a sequence of memory commands.
 
 The sections below document the underlying operations, tools, and script paths for reference.
 They are not additional discoverable skills. Tools show outcomes such as "Remembering" or
-"Searching the brain" in chat. Review proposals on the dashboard (it changes nothing but a document you edit and save there). APPROVE is a choice in the form `approve_change` shows; in a chat nothing else applies it.
+"Searching the brain" in chat. Review proposals on the dashboard. APPROVE is a choice in the form `approve_change` shows; in a chat nothing else applies it.
 A question to you comes the same way: `ask_person` shows a form with the choices to click (or a field to type in) and hands your answer back to Codex. It records nothing and applies nothing. Where the host shows no form, Codex asks in its own question box, or in chat text with numbered options.
 Scripts retain their paths for terminal use with
 `export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.44.0`.
@@ -290,7 +290,7 @@ the failure budget. Locks verify process identity and release only their own own
 *"render"*, *"show me the dashboard"*, *"open the dashboard"*, *"where does this number come from"*
 
 Builds `.gtm-brain/home/index.html` from contexts, memories, proposed changes,
-brain questions and tool status. Rendering is read-only for the source records. The live page can save documents, entity changes and note corrections. An enrolled company can also enable team actions and private reviews.
+brain questions and tool status. Rendering is read-only for the source records. The live page can save documents, entity changes and note corrections. An enrolled company can also enable [team actions and private reviews](multiplayer/architecture.md#which-controls-write).
 Chat about this opens a new Codex task in the selected project folder (or the brain folder
 for other views) with a short, readable prompt about the current topic.
 Chat is optional even when nothing needs attention. Codex retrieves current questions and their
@@ -537,7 +537,9 @@ lines name the approved files.
 *"abandon the run"*, *"list workflows"*, *"which workflows are running"*, *"check the workflow"*,
 *"switch on the workflow"*, *"pause the run"*, *"move step 2 to 2026-12-01"*
 
-A workflow is a document in `workflows/` with `type: workflow` and a header (status draft,
+The review build adds five actions in enrolled company folders. An engineer uses `team_status`, `team_preview`, `team_publish`, `team_pause` and `team_resume` to [change a team score and follow a run](multiplayer/README.md#change-the-score). Those actions go to the team service.
+
+A local workflow is a document in `workflows/` with `type: workflow` and a header (status draft,
 active or paused; trigger; reads; writes); a run is its state as memories in one context, tagged
 `workflow:<slug>` and `run:<id>`, one note per step with a `due:` tag, a `brain-question` per
 reached date gate, `event:<id>` and `subject:<entity>` on the first note of a run an event

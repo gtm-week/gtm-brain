@@ -2,8 +2,8 @@
 
 GTM Brain is a plugin that gives your agent a persistent, structured workspace for GTM work.
 The host (Codex, or Claude Code in beta) provides the model, chat, permissions and connected
-tools. GTM Brain provides the skills, memory operations, local files and dashboard. There is no
-separate hosted GTM Brain backend to provision.
+tools. GTM Brain provides the skills, memory operations, local files and dashboard. The standalone folder needs no backend.
+The optional [team service](multiplayer/architecture.md) handles shared work in the review build.
 
 This page is the overview for someone reading the repository. How a brain behaves day to day,
 and how to change it, is in [the manual](../plugins/gtm-brain/MANUAL.md), which ships with the
@@ -63,7 +63,7 @@ How the parts act on each other:
    relationship type the schema lists is saved as a relationship.
 3. **Memories feed the entities.** Names in a note resolve to entities; an entity's fields,
    relationships and relation to us are worked out from the notes, each with its citation.
-4. **Codex is the only reader and writer.** It reads your tools, reads the brain and saves into it.
+4. **The plugin manages local records.** Its tools and the dashboard editors use the same file operations.
 5. **Notes and entities link back** to the record they came from in your tools.
 6. **Workflows run through Codex, under the rules,** and leave each step as a note. A saved note
    can in turn start a workflow.
@@ -307,10 +307,9 @@ alias expansion, exact filters and read-only SQL for counts, joins and dates. It
 cache under `.gtm-brain/`; Markdown and JSONL remain authoritative.
 
 **The dashboard renders the same state.** A Node renderer builds the page from the brain's
-files. A local server serves it, with revision events so an open page updates. The server's
-only writes are three routes, for documents, entities and notes
+files. A local server serves it, with revision events so an open page updates. The standalone server exposes three guarded local editors for documents, entities and notes
 ([The dashboard](GUIDE.md#the-dashboard)): each is one call of the script the chat tools run, accepted
-only from the page itself.
+only from the page itself. An enrolled device can also use [private reviews and team actions](multiplayer/architecture.md#which-controls-write).
 
 ## From a call note to the next campaign
 
