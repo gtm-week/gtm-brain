@@ -430,3 +430,27 @@ test("a key pasted into a chat is removed before the pass counts, sends or quote
   // ordinary text, ids the brain uses and file paths are left alone
   for (const plain of ["Max will send the token gesture budget by Tuesday.", "see m_6cc01aba36bf and e_0123456789abcdef", "open plugins/gtm-brain/skills/gtmb-use-brain/references/documents.md", "the password policy is reviewed in March"]) assert.equal(redactSecrets(plain), plain);
 });
+
+test("marked conversations stay excluded after compaction, and a pending capture cannot save a now excluded chat", () => {
+  const root = brain();
+  const quote = "Casey took the callback for Nolan.";
+  const marked = codexChat(root, [["A", quote]]);
+  const pending = codexChat(root, [["P", "Our weekly forecast meeting is confirmed."]]);
+  const allowed = codexChat(root, [["P", "Our annual review will run next quarter."]]);
+  appendFileSync(marked.file, JSON.stringify({
+    type: "response_item", payload: { type: "function_call_output", output: "[GTM Brain live evidence] " + quote },
+  }) + "\n");
+  const plan = capture.planPass(root);
+  assert.deepEqual(plan.chats.map(c => c.id).sort(), [allowed.id, pending.id].sort());
+  // The host can compact the tool output before the next nightly pass.
+  writeFileSync(marked.file, readFileSync(marked.file, "utf8").split("\n").filter(line => !line.includes("[GTM Brain live evidence]")).join("\n"));
+  capture.excludeFromCapture(root, pending.id);
+  const prompt = capture.buildPrompt(root, plan);
+  assert.doesNotMatch(prompt, /Casey took|forecast meeting/);
+  assert.match(prompt, /annual review/);
+  const after = capture.planPass(root);
+  assert.deepEqual(after.chats.map(c => c.id), [allowed.id]);
+  const content = "Our weekly forecast meeting is confirmed.";
+  const candidates = capture.readCandidates(reply([{chat: pending.id, context: ctx(root), content, quote: content}]), plan, root);
+  assert.equal(candidates.kept.length, 0);
+});

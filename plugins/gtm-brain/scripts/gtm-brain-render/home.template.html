@@ -441,6 +441,7 @@ time.pl-when{white-space:nowrap;cursor:help;text-decoration:underline dotted var
  .fd-card{grid-template-columns:minmax(0,1fr)}.fd-card>.fd-facts{grid-column:1}
 }
 </style>
+<!-- live workspace -->
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -543,7 +544,9 @@ const hideTechnical=t=>t.replace(REVIEWED_VERSIONS,block=>`<span class="technica
 const cite=t=>hideTechnical(esc(t)).replace(CITE,(hit,group,tail)=>group?`${tail?tail.trim():""}<span class="cites">${group.trim().split(/\s*[,;]\s*/).map(citePill).join("")}</span>`:citePill(hit));
 /* compiled prose keeps its paragraphs: learned working methods retain their paragraph breaks */
 const prose=t=>{const ps=String(t||"").split(/\n{2,}/).map(x=>x.trim()).filter(Boolean);return ps.length?`<div class="prose">${ps.map(x=>`<p>${cite(x).replace(/\n/g,"<br>")}</p>`).join("")}</div>`:""};
-const LIVE=location.protocol==="http:";
+const LIVE=location.protocol==="http:"||location.protocol==="https:";
+const connected=!!document.head?.querySelector('meta[name=live-workspace]');
+const inOperations=()=>connected&&!new URLSearchParams(location.hash.slice(1)).has('view');
 document.addEventListener("click",e=>{const button=e.target.closest("[data-technical]");if(!button)return;const values=button.nextElementSibling;values.hidden=!values.hidden;button.setAttribute("aria-expanded",String(!values.hidden))});
 document.addEventListener("click",async e=>{const button=e.target.closest("[data-thread-copy]");if(!button)return;const url=button.dataset.threadCopy,status=button.nextElementSibling;const isCodex=/^codex:\/\/threads\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||"")),isResume=/^(?:claude|agy) --resume [A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(url||""));if(!isCodex&&!isResume)return;try{await navigator.clipboard.writeText(url);status.textContent=isResume?" Copied. Run in a terminal in this folder.":" Copied. Paste into Codex chat."}catch{if(isCodex){status.textContent=(" Copy this link: ")+url}else{status.textContent="";status.innerHTML=`<label>${esc("Select and copy this command:")}<textarea readonly aria-label="${esc("Command to copy")}">${esc(url)}</textarea></label>`;status.querySelector?.("textarea")?.select?.()}}});
 document.addEventListener("click",e=>{const x=e.target.closest("[data-exact]");if(x)x.parentElement.classList.toggle("open")});
@@ -821,7 +824,8 @@ if(OB.required===true&&OB.status==="pending"){
  const intro=OB.status?"Your progress is saved. Keep going in this chat, or open a prepared chat below and press Send.":"Set up your company in "+agentLabel()+", one step at a time.";
  const done=n=>OB.steps.filter(s=>s.n===n).slice(-1)[0];
  const cur=OB_STEPS.map(([n])=>n).find(n=>!done(n));
- $("#h-onboard").innerHTML=`<div class="working ob"><h3>Continue setting up your workspace</h3><p class="sum">${esc(intro)}</p><details><summary>${OB.steps.length} / ${OB_STEPS.length} · Setup progress</summary>${OB_STEPS.map(([n,t])=>{const d=done(n);return `<div class="rowline ${d?"done":n===cur?"cur":"todo"}"><span class="n">${n}. ${esc(t)}</span><p class="m">${d?esc(d.outcome):n===5?esc("Daily sync recommended: fresh data from connected tools reduces stale assumptions. Choose a schedule in chat."):"not yet"}</p></div>`}).join("")}</details></div>`;
+ const progress=connected?`<details class="brain-setup"><summary><strong>Workspace setup</strong><span>${OB.steps.length} of ${OB_STEPS.length} steps</span></summary><p class="sum">${esc("Continue in "+agentLabel()+". Each completed step is saved here.")}</p>`:"";
+ $("#h-onboard").innerHTML=(progress||`<div class="working ob"><h3>Continue setting up your workspace</h3><p class="sum">${esc(intro)}</p><details><summary>${OB.steps.length} / ${OB_STEPS.length} · Setup progress</summary>`)+`${OB_STEPS.map(([n,t])=>{const d=done(n);return `<div class="rowline ${d?"done":n===cur?"cur":"todo"}"><span class="n">${n}. ${esc(t)}</span><p class="m">${d?esc(d.outcome):n===5?esc("Daily sync recommended: fresh data from connected tools reduces stale assumptions. Choose a schedule in chat."):"not yet"}</p></div>`}).join("")}</details>${connected?"":"</div>"}`;
 }
 /* With no context picked, open the one with the newest note. */
 const openCtx=[...active].sort((a,b)=>String(b.lastMemory||"").localeCompare(String(a.lastMemory||"")));
@@ -1340,12 +1344,12 @@ function foundations(){
  return [rules,schema,base];
 }
 /* use: "show" the sentence on what the agent uses it for, "fold" it under a disclosure (a narrow pane), or "none". */
-const fdCard=(f,where,compact,use=compact?"none":"show")=>`<article class="fd-card${f.weak.length?" weak":""}${where==="config"&&cfgTab===f.tab?" on":""}" data-fd="${f.key}"><h3>${esc(f.title)}</h3>${use==="show"?`<p class="fd-use">${esc(f.use)}</p>`:""}<p class="fd-facts">${f.facts.join(` <span aria-hidden="true">·</span> `)}</p>${f.chips?`<p class="fd-chips">${f.chips}</p>`:""}${f.weak.length?`<ul class="fd-weak">${f.weak.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:""}<p class="fd-links">${where==="config"?`<button type="button" class="linkbtn" data-cfg-tab="${f.tab}">${esc(f.open.replace(/^Open/,"Show"))} <span aria-hidden="true">↓</span></button>`:`<button type="button" class="linkbtn" data-v="config" data-cfg-open="${f.tab}">${esc(f.open)} <span aria-hidden="true">→</span></button>`}<a class="fd-go" href="${esc(f.href)}">${esc(f.chat)} <span aria-hidden="true">↗</span></a></p>${use==="fold"?`<details class="fd-why"><summary>${esc("What "+agentLabel()+" uses it for")}</summary><p class="fd-use">${esc(f.use)}</p></details>`:""}</article>`;
+const fdCard=(f,where,compact,use=compact?"none":"show")=>`<article class="fd-card${f.weak.length?" weak":""}${where==="config"&&cfgTab===f.tab?" on":""}" data-fd="${f.key}"><h3>${esc(f.title)}</h3>${use==="show"?`<p class="fd-use">${esc(f.use)}</p>`:""}<p class="fd-facts">${f.facts.join(` <span aria-hidden="true">·</span> `)}</p>${f.chips?`<p class="fd-chips">${f.chips}</p>`:""}${f.weak.length?`${connected?'<details class="fd-check"><summary>What needs review</summary>':""}<ul class="fd-weak">${f.weak.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>${connected?"</details>":""}`:""}<p class="fd-links">${where==="config"?`<button type="button" class="linkbtn" data-cfg-tab="${f.tab}">${esc(f.open.replace(/^Open/,"Show"))} <span aria-hidden="true">↓</span></button>`:`<button type="button" class="linkbtn" data-v="config" data-cfg-open="${f.tab}">${esc(f.open)} <span aria-hidden="true">→</span></button>`}<a class="fd-go" href="${esc(f.href)}">${esc(f.chat)} <span aria-hidden="true">↗</span></a></p>${use==="fold"?`<details class="fd-why"><summary>${esc("What "+agentLabel()+" uses it for")}</summary><p class="fd-use">${esc(f.use)}</p></details>`:""}</article>`;
 /* The Overview's section, above the mentors. It stays when nothing is missing, shorter. */
 function renderFoundations(){
  const box=$("#ov-foundations");if(!box)return;
  const parts=foundations();if(!parts.length){box.innerHTML="";return}
- const compact=parts.every(f=>!f.weak.length),fold=narrow(),lead=`What ${agentLabel()} works from, most important first: the rules and the schema decide what the brain keeps, the base documents say what your work must follow. What is missing here is missing from everything ${agentLabel()} does for you.`;
+ const compact=parts.every(f=>!f.weak.length),fold=narrow(),lead=connected?`Rules and schema define how ${agentLabel()} records information. Base documents guide its work.`:`What ${agentLabel()} works from, most important first: the rules and the schema decide what the brain keeps, the base documents say what your work must follow. What is missing here is missing from everything ${agentLabel()} does for you.`;
  box.innerHTML=`<section class="fd${compact?" compact":""}" aria-label="${esc("Foundations")}"><div class="ov-head"><h2>${esc("Foundations")}</h2>${compact?`<span class="pl-age">${esc("nothing missing")}</span>`:""}</div>${compact?"":fold?`<details class="fd-why fd-lead"><summary>${esc("What these are")}</summary><p class="mentor-lead">${esc(lead)}</p><ul class="fd-uses">${parts.map(f=>`<li><b>${esc(f.title)}</b>: ${esc(f.use)}</li>`).join("")}</ul></details>`:`<p class="mentor-lead">${esc(lead)}</p>`}<div class="fd-grid">${parts.map(f=>fdCard(f,"home",compact,compact||fold?"none":"show")).join("")}</div></section>`;
 }
 /* The Configuration tab's landing: the same three as peers, before the detail of the one picked. */
@@ -1948,6 +1952,11 @@ function renderWfParts(){
  const box=$("#wf-parts");if(!box)return;
  const parts=[["workflows","Workflows",PL&&!plUnread("workflows")?PL.workflows.files.length:null],["skills","Skills",dashboardSkills.length]];
  box.innerHTML=parts.map(([k,label,n])=>`<button type="button" role="tab" id="wf-tab-${k}" aria-selected="${wfPart===k}" aria-controls="${k==="skills"?"pw-skills":"wf-part-workflows"}" tabindex="${wfPart===k?0:-1}" data-wf-part="${k}" class="${wfPart===k?"on":""}">${esc(label)}${n===null?"":` <span class="pl-count">${n}</span>`}</button>`).join("");
+ if(connected){
+   const heading=document.querySelector('.view[data-view="workflows"] > .head h1');
+   if(heading)heading.textContent=wfPart==="skills"?"Skills":"Workflows";
+   $("#wf-sub").textContent=wfPart==="skills"?"Choose a skill to prepare a message for "+agentLabel()+". You can edit it before sending.":"Run repeatable tasks step by step in "+agentLabel()+".";
+ }
  $("#wf-part-workflows").hidden=wfPart!=="workflows";$("#pw-skills").hidden=wfPart!=="skills";
 }
 document.addEventListener("click",e=>{const b=e.target?.closest?.("[data-wf-part]");if(!b)return;wfPart=b.dataset.wfPart==="skills"?"skills":"workflows";try{sessionStorage.setItem("gtm-wf-part",wfPart)}catch{}renderWfParts()});
@@ -2126,7 +2135,7 @@ function comingUp(){
 function inboxSuggestion(){
  let hidden=false;try{hidden=sessionStorage.getItem("gtm-ov-sync")==="later"}catch{}
  if(hidden||!/no sync has finished/i.test(String(D.meetings?.captureStatus||"")))return "";
- return `<p class="ov-suggest" id="ov-suggest"><span>${esc(`Suggestion: no daily sync is set up, so a meeting shows up here only when you ask ${agentLabel()} for it.`)}</span> <a class="pl-chat" href="${esc(askLink("Set up the daily sync so meetings and notes from our tools are captured every day."))}">${esc("Set up the daily sync")} <span aria-hidden="true">↗</span></a> <button type="button" class="linkbtn" data-ov-later>${esc("Not now")}</button></p>`;
+ return `<p class="ov-suggest" id="ov-suggest"><span>${esc(connected?`This Brain has no completed daily sync.`:`Suggestion: no daily sync is set up, so a meeting shows up here only when you ask ${agentLabel()} for it.`)}</span> <a class="pl-chat" href="${esc(askLink("Set up the daily sync so meetings and notes from our tools are captured every day."))}">${esc("Set up the daily sync")} <span aria-hidden="true">↗</span></a> <button type="button" class="linkbtn" data-ov-later>${esc("Not now")}</button></p>`;
 }
 /* Clean-up, each kind once: tidy when there is time. Each row opens to show exactly what it counts. */
 function housekeeping(){
@@ -2156,12 +2165,13 @@ function renderInbox(){
  const items=inboxItems(),box=$("#ov-inbox"),order={high:0,mid:1,low:2};items.sort((a,b)=>order[a.tone]-order[b.tone]);
  const action=a=>a.href?`<a class="ov-act" href="${esc(a.href)}">${esc(a.label)} <span aria-hidden="true">↗</span></a>`:`<button type="button" class="ov-act quiet" data-v="${esc(a.view)}">${esc(a.label)} <span aria-hidden="true">→</span></button>`;
  const soon=comingUp(),kind=t=>t==="high"?"Needs you":"Worth doing";
- box.innerHTML=(items.length?`<div class="ov-head ov-hero"><h2>${esc("Needs your attention")}</h2><span class="ov-badge" aria-label="${esc(items.length+(items.length===1?" item":" items"))}">${items.length}</span></div><ol class="ov-list">${items.map(i=>`<li class="ov-item ${i.tone}"><div class="ov-text"><span class="ov-kind">${esc(kind(i.tone))}</span><h3 title="${esc(i.title)}" data-ov-open tabindex="0">${esc(i.title)}</h3><p>${esc(i.why)}</p>${i.extra||""}</div><div class="ov-actions">${i.actions.map(action).join("")}</div></li>`).join("")}</ol>`:soon.length?"":`<div class="ov-clear" role="status"><span class="ov-clear-mark" aria-hidden="true">✓</span><div><h2>${esc("Nothing needs you right now")}</h2><p>${esc("No question is waiting, nothing needs a decision and every connection works.")}</p></div></div>`)+inboxSuggestion();
+ box.innerHTML=(items.length?`<div class="ov-head ov-hero"><h2>${esc("Needs your attention")}</h2><span class="ov-badge" aria-label="${esc(items.length+(items.length===1?" item":" items"))}">${items.length}</span></div><ol class="ov-list">${items.map(i=>`<li class="ov-item ${i.tone}"><div class="ov-text"><span class="ov-kind">${esc(kind(i.tone))}</span><h3 title="${esc(i.title)}" data-ov-open tabindex="0">${esc(i.title)}</h3><p>${esc(i.why)}</p>${i.extra||""}</div><div class="ov-actions">${i.actions.map(action).join("")}</div></li>`).join("")}</ol>`:soon.length?"":connected?`<p class="brain-status" role="status">No open Brain questions or decisions.</p>`:`<div class="ov-clear" role="status"><span class="ov-clear-mark" aria-hidden="true">✓</span><div><h2>${esc("Nothing needs you right now")}</h2><p>${esc("No question is waiting, nothing needs a decision and every connection works.")}</p></div></div>`)+inboxSuggestion();
  /* The order under it: Housekeeping, then Coming up, then Foundations and the line to the skills. */
  const soonBox=$("#ov-soon");if(soonBox)soonBox.innerHTML=soon.length?`<div class="ov-head"><h2>${esc("Coming up")}</h2></div><ul class="ov-soon">${soon.map(r=>r.html).join("")}</ul>`:"";
  const house=housekeeping();
+ const figure=h=>h.n===null&&connected?'<svg class="ov-fig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1"/></svg>':'<span class="ov-fig">'+(h.n===null?"·":h.n)+'</span>';
  const shut=false;/* open on every load: it is short, and a remembered "closed" hid it */
- $("#ov-more").innerHTML=house.length?`<details class="ov-house" id="ov-house"${shut?"":" open"}><summary><h2>${esc("Housekeeping")}</h2><span class="ov-badge calm">${house.length}</span><span class="ov-house-sub">${esc(house.length===1?"thing to tidy when you have time":"things to tidy when you have time")}</span></summary><ul class="ov-house-list">${house.map(h=>h.detail?`<li class="ov-row"><details><summary><span class="ov-fig">${h.n===null?"·":h.n}</span><span class="ov-what">${esc(h.text)}</span></summary><div class="ov-detail">${h.detail}</div></details>${h.action}</li>`:`<li><span class="ov-fig">${h.n===null?"·":h.n}</span><span class="ov-what">${esc(h.text)}</span>${h.action}</li>`).join("")}</ul></details>`:`<p class="ov-house-none" id="ov-house" role="status"><b>${esc("Housekeeping")}</b><span>${esc("Nothing to tidy")}</span></p>`;
+ $("#ov-more").innerHTML=house.length?`<details class="ov-house" id="ov-house"${shut?"":" open"}><summary><h2>${esc("Housekeeping")}</h2><span class="ov-badge calm">${house.length}</span><span class="ov-house-sub">${esc(house.length===1?"thing to tidy when you have time":"things to tidy when you have time")}</span></summary><ul class="ov-house-list">${house.map(h=>h.detail?`<li class="ov-row"><details><summary>${figure(h)}<span class="ov-what">${esc(h.text)}</span></summary><div class="ov-detail">${h.detail}</div></details>${h.action}</li>`:`<li>${figure(h)}<span class="ov-what">${esc(h.text)}</span>${h.action}</li>`).join("")}</ul></details>`:`<p class="ov-house-none" id="ov-house" role="status"><b>${esc("Housekeeping")}</b><span>${esc("Nothing to tidy")}</span></p>`;
  /* the chat start's own status line, part by part, sits with the tools in Settings */
  const sync=$("#settings-sync");if(sync)sync.innerHTML=PL?`<div class="settings-card-head"><h2>${esc("Sync and meeting capture")}</h2><p>${esc("When each tool was last read and whether meetings are being captured.")}</p></div><div class="ov-status">${PL.health?`<ul class="pl-list">${String(PL.health).split(/\s+\|\s+/).map(part=>`<li>${esc(part.replace(/\s*\(query [a-z_ ]+\)/g,""))}</li>`).join("")}</ul>`:`<p class="pl-age">${esc("Nothing to report yet: no meeting capture, summary run or sync recorded.")}</p>`}</div>`:"";
 }
@@ -2515,6 +2525,7 @@ function fzNearest(query,names,limit=3){const q=fzFold(query).replace(/[^\p{L}\p
  return names.map(n=>{let best=max+1;for(const x of fzWords(n)){if(x.w.length<3)continue;const d=fzDistance(q.slice(0,x.w.length+2),x.w,max);if(d<=Math.max(1,Math.floor(x.w.length/3))&&d<best)best=d}return [best,n]}).filter(([d])=>d<=max).sort((a,b)=>a[0]-b[0]).slice(0,limit).map(([,n])=>n)}
 
 const gqEntityKind=e=>({person:"Person",organization:e.subtype?e.subtype.charAt(0).toUpperCase()+e.subtype.slice(1):"Company",product:"Product",meeting:"Meeting",event:"Event",tool:"Tool"})[e.kind]||e.kind;
+let paletteResults=null;
 let gqState={q:"",groups:[],flat:[],active:-1,notes:null,notesFor:"",notesHow:"",loading:false,seq:0},gqServer=LIVE?null:false,gqNotesAll=null,gqTimer=null;
 function gqLocal(q){
  const groups=[],C=PL?.configuration,W=PL?.workflows;
@@ -2547,6 +2558,18 @@ function gqPaint(){
  const nothing=!s.flat.length&&!s.loading,near=nothing?fzNearest(s.q,[...(PL?.entities?.rows||[]).map(e=>e.name),...(PL?.configuration?.documents||[]).map(d=>d.title)]):[];
  box.innerHTML=groups.map(g=>`<div class="gq-group" role="group" aria-label="${esc(g.label)}"><div class="gq-label">${esc(g.label)}${g.loading?` <span class="spin"></span>`:""}</div>${g.rows.map(row).join("")}${g.loading&&!g.rows.length?`<p class="gq-how">${esc("Searching notes…")}</p>`:""}${g.how?`<p class="gq-how">${esc(g.how)}</p>`:""}</div>`).join("")+
   (nothing?`<div class="gq-none"><p><b>${esc("Nothing found for")} "${esc(s.q)}"</b></p><p>${esc(`Searched ${PL?.entities?.rows?.length??D.names.length} people and companies, ${PL?.memories?.total??0} notes, the documents and the workflows.`)}</p>${near.length?`<p>${esc("Closest names:")} ${near.map(n=>`<button type="button" class="linkbtn" data-gq-try="${esc(n)}">${esc(n)}</button>`).join(", ")}</p>`:`<p>${esc("Try a name, a company, or a few words from a conversation.")}</p>`}</div>`:`<p class="gq-keys" aria-hidden="true">${esc("↑ ↓ to move · Enter to open · Esc to close")}</p>`);
+ // The connected palette reuses the native ranking, snippets and note index.
+ // Return text only. The local search never sends its query to the company.
+ if(paletteResults){
+  paletteResults(s.flat.map((hit,i)=>({
+   label:document.getElementById("gq-opt-"+i).querySelector(".gq-title").textContent,
+   detail:hit.detail,kind:hit.kind,open:project=>{
+     projectSlug=(D.projects||[]).some(p=>p.slug===project)?project:"";
+     gqOpen(hit);
+   }
+  })),s.loading,s.notesHow,near);
+  box.hidden=true;return;
+ }
  box.hidden=false;input.setAttribute("aria-expanded","true");if(s.active>=0)input.setAttribute("aria-activedescendant","gq-opt-"+s.active);else input.removeAttribute("aria-activedescendant");
  document.getElementById("gq-opt-"+s.active)?.scrollIntoView?.({block:"nearest"});
 }
@@ -2565,16 +2588,17 @@ function gqOpen(r){
  else if(r.kind==="workflow"){pwOpen=r.slug;wfPart="workflows";renderWorkflowsTab();show("workflows")}
  else if(r.kind==="topic"){contextDirectory=false;chan=r.slug;renderContextDirectory();renderChannels();show("contexts")}
  else if(r.kind==="note")openNote(r.id);
- updateChatLink();publishRoute();
+ updateChatLink();publishRoute(false,connected);
 }
 $("#gq").oninput=e=>gqSearch(e.target.value);
 document.addEventListener("click",e=>{const t=e.target;if(!t?.closest)return;
  const again=t.closest("[data-gq-try]");if(again){$("#gq").value=again.dataset.gqTry;gqSearch(again.dataset.gqTry);$("#gq").focus();return}
  const opt=t.closest("[data-gq]");if(opt){e.stopPropagation?.();gqOpen(gqState.flat[Number(opt.dataset.gq)]);return}
- if(!t.closest(".search-wrap")&&gqState.q)gqClose()});
+ if(!paletteResults&&!t.closest(".search-wrap")&&gqState.q)gqClose()});
 document.addEventListener("focusin",e=>{if(e.target?.id==="gq"&&e.target.value&&$("#gq-results").hidden)gqSearch(e.target.value)});
 document.addEventListener("keydown",e=>{
  const a=document.activeElement,editing=["INPUT","TEXTAREA","SELECT"].includes(a?.tagName)||a?.isContentEditable,input=$("#gq");
+ if(connected)return;
  if((e.key==="/"&&!editing)||((e.key==="k"||e.key==="K")&&(e.metaKey||e.ctrlKey))){e.preventDefault();input.focus();input.select?.();return}
  if(a!==input)return;
  if(e.key==="Escape"){e.preventDefault();gqClose(true);input.blur();return}
@@ -2842,11 +2866,15 @@ $("#view-back").onclick=()=>{
  updateChatLink();publishRoute(true);
 };
 function routeState(){const state={view};if(view==="memories"){if(memoryKinds.length)state.type=memoryKinds.join(",");if(memoryContexts.length)state.context=memoryContexts.join(",")}if(view==='contexts'){if(!contextDirectory&&chan)state.context=chan;else{if(contextQuery)state.query=contextQuery;if(contextStatus!=='active')state.status=contextStatus;}}if(projectSlug)state.project=projectSlug;if(view==='people'&&entName){state.entity=entName;if(entContext)state.context=entContext}if(view==='search'&&searchText){state.search=searchText;state.type=searchFilter}if(view==='doc'&&docState)state.path=docState.path;if(view==="workflows"&&wfPart==="skills"){state.part="skills";const q=$("#skill-search")?.value||"";if(q)state.skill=q}return state}
-function publishRoute(replace=false){
+function publishRoute(replace=false,fromPalette=false){
+ if(inOperations()&&!fromPalette) return;
  updateBackLink();
  if(restoringRoute||typeof history==='undefined'||typeof URLSearchParams==='undefined')return;
  const hash='#'+new URLSearchParams(routeState()).toString();
- if(location.hash!==hash)history[replace?'replaceState':'pushState'](null,'',hash);
+ if(location.hash!==hash){
+   history[replace?'replaceState':'pushState'](null,'',hash);
+   if(connected)dispatchEvent(new Event('brain-route'));
+ }
 }
 function restoreRoute(){
  if(typeof URLSearchParams==='undefined')return;
@@ -2868,8 +2896,8 @@ function restoreRoute(){
 }
 if(typeof history!=='undefined'&&typeof addEventListener==='function'){
  if(!restoredRefresh)restoreRoute();publishRoute(true);addEventListener('popstate',restoreRoute);
- document.addEventListener('click',()=>publishRoute());
- document.addEventListener('change',()=>publishRoute());
+ document.addEventListener('click',e=>{if(!connected||!e.target?.closest?.('#live-workspace'))publishRoute()});
+ document.addEventListener('change',e=>{if(!connected||!e.target?.closest?.('#live-workspace'))publishRoute()});
 }
 
 updateChatLink();
@@ -2879,7 +2907,27 @@ function renderBrainHealth(ok=true){const el=$("#brain-health");if(!el||!D.gener
 renderBrainHealth();
 let refreshing=false;
 function refreshStatus(state){if(["pending","running","failed"].includes(state?.status))$("#freshness").textContent=(state.status==="failed"?"Dashboard refresh failed. Your saved records are safe; retry in "+agentLabel()+".":"Saved changes are being added to this dashboard.")}
-function newer(revision){if(revision&&revision!==D.generatedAt&&!refreshing){if(docDirty()||docState?.saving){docPendingRefresh=true;docNotice();return}refreshing=true;refreshPage()}}
+if(connected) {
+ document.body.classList.add('unified');
+ window.brainNavigation={
+   restore:restoreRoute,
+   search(value,notify){
+     paletteResults=notify;
+     gqSearch(value);
+     return ()=>{paletteResults=null;gqClose(true)};
+   },
+   // Preserve the same host picker and live status, including their event handlers.
+   attachTools(slot){
+     const top=document.querySelector(".app-header .top");
+     const tools=[top.querySelector(".agent-switch"),$("#brain-health")];
+     slot.append(...tools);
+     return ()=>top.append(...tools);
+   },
+   link:(id,project)=>agentLink('Review the current evidence and open responsibilities for record '+id+'. Check access before quoting it.',D.projects.find(p=>p.slug===project)?.path||D.brain),
+   dirty:()=>docDirty()||docState?.saving||!!pmEdit
+ };
+}
+function newer(revision){if(connected&&window.brainNavigation.dirty())return;if(revision&&revision!==D.generatedAt&&!refreshing){if(docDirty()||docState?.saving){docPendingRefresh=true;docNotice();return}refreshing=true;refreshPage()}}
 // Events follow a completed render. Polling also recovers after server restarts or lost events.
 if(LIVE){
  if(typeof EventSource!=="undefined"){const events=new EventSource("/events");events.addEventListener("revision",e=>{freshness(true);newer(JSON.parse(e.data).generatedAt)});events.onerror=()=>freshness(false)}

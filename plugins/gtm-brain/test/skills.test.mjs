@@ -643,8 +643,9 @@ test("the dashboard procedure is a reference of use-brain, and says what the pag
   assert.match(skill, /markDeliverable/, "without it the tab closes after the turn and the dashboard is gone next chat");
   assert.match(skill, /dashboard: on-demand/, "the skill says which setting decides that it opens by itself");
 
-  // The viewer directs all corrections to Codex.
-  assert.match(skill, /never write to `brain\/`/, "both renderer and server are read-only");
+  // Rendering is a read. Explicit changes from the live page use guarded routes.
+  assert.match(skill, /Rendering is read-only for the source records/);
+  assert.match(skill, /cannot approve a protected change/);
   for (const control of ["Forget", "Answer", "Approve", "Same or Different"])
     assert.match(skill, new RegExp(control), `the page's ${control} control is a correction the skill must know it can offer`);
   assert.match(skill, /\bRead-only\b/i);
@@ -656,7 +657,15 @@ test("the dashboard procedure is a reference of use-brain, and says what the pag
   const commands = readFileSync(join(P, "..", "..", "docs/COMMANDS.md"), "utf8");
   assert.match(commands, /^\| `gtmb-use-brain` \| GTM Brain: Use the company brain \|/m, "the skill that owns the dashboard procedure is listed in docs/COMMANDS.md (ALL-204 step 4)");
   const section = commands.slice(commands.indexOf("\n### render\n") + 1).split(/\n### /)[0];
-  assert.match(section, /\bRead-only\b/i); assert.match(section, /All changes happen in Codex/);
+  const server = readFileSync(`${P}/server/dash.mjs`, "utf8");
+  assert.match(section, /Rendering is read-only for the source records/);
+  for (const path of ["/document", "/entity-edit", "/memory-edit", "/desk-action"]) {
+    assert.ok(skill.includes("POST " + path), path);
+    assert.ok(section.includes("POST " + path), path);
+    assert.match(server, new RegExp(`req.method === ["']POST["'] && url.pathname === ["']${path}["']`));
+  }
+  for (const text of [skill, section])
+    assert.doesNotMatch(text, /All changes happen in Codex|server never write to/);
   assert.match(section, /citation\s+pill/, "and never said how to trace a wrong sentence back to its note");
 });
 

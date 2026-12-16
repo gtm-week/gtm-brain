@@ -127,7 +127,7 @@ try {
 for (const c of contexts) c.summaryPlaceholder = !c.compiledAt && c.summary === "Nothing here yet.";
 // Prebuilt frontend assets keep installation and rendering independent of npm.
 mkdirSync(join(outDir, 'ui', 'fonts'), {recursive:true});
-for (const file of ['dashboard.js','dashboard.css','dashboard.js.LEGAL.txt','SHADCN-LICENSE.md','FONT-LICENSE.md','favicon.png',
+for (const file of ['workspace.js','workspace.css','dashboard.js','dashboard.css','dashboard.js.LEGAL.txt','SHADCN-LICENSE.md','FONT-LICENSE.md','favicon.png',
  'fonts/inter-latin.woff2','fonts/inter-latin-ext.woff2','fonts/space-grotesk-latin.woff2','fonts/space-grotesk-latin-ext.woff2',
  'fonts/jetbrains-mono-latin.woff2','fonts/jetbrains-mono-latin-ext.woff2']) {
  const asset=new URL('./ui/'+file,import.meta.url);

@@ -41,15 +41,15 @@ or reloading a page a prerequisite to answering. Open the in-app dashboard only 
   `brain/admin.md`: `dashboard: always` (the default) gives the saved address at chat start,
   `dashboard: on-demand` only when someone asks. Change it through `gtmb-configure` and
   APPROVE.
-- `work/` is ignored by git. The page is disposable: rebuilding it loses nothing, because every
-  fact on it is read from `brain/`.
+- `work/` is ignored by git. Rendering reads the folder. On an enrolled device the live
+  page also requests current authorized team activity. A saved page omits that activity.
 
 To reserve a port for a forwarded dashboard, set `GTM_BRAIN_DASH_PORT` before the dashboard
 starts, or pass `--port=<port>` to the dashboard server. The explicit port is persisted in
 `work/dash.json` and fails instead of moving when it is already in use. The setting must be
 present in the environment that starts the dashboard process.
 
-## Read-only viewer, discussion in chat
+## Reading and editing the live page
 
 Lead with useful information: context summaries, questions, notes and their sources.
 Keep labels and guidance that explain the data or the next action. Avoid promotional headings,
@@ -74,8 +74,14 @@ entity Markdown. Earlier source records are never removed to shorten a generated
 Paged history and entity detail require the live server; a directly opened HTML file is a
 saved preview. Open the dashboard when the person needs to browse beyond that preview.
 
-The renderer and the server never write to `brain/`. The server serves files and revision
-notifications only. Search, filters, citations and expanding a proposed diff stay in the viewer.
+Rendering is read-only for the source records. Search, filters and citations leave them unchanged.
+The live server accepts guarded edits from its own page. `POST /document` saves an edited document,
+`POST /entity-edit` changes entities and relations, and `POST /memory-edit` appends a correction,
+withdrawal, move, kind change or answer. All three use the same scripts as the tools.
+On an enrolled device with the desk enabled, `POST /desk-action` also handles device-only private
+reviews and permitted company actions. The service checks the actor and source rights. A saved
+HTML page cannot submit those edits. The dashboard cannot approve a protected change or start a job.
+
 Chat about this and the skill links open `codex://threads/new` with an encoded absolute workspace
 folder (`path`) and prepared `prompt` on Codex. For Claude Code in Claude Desktop they open `claude://code/new` with a prepared prompt that names the working folder. Choose that folder in Desktop and review the prompt. The viewer offers the full prompt to copy if needed. Choose Claude Code (terminal) to open a CLI session with `claude-cli://open?q=...&cwd=...`.
 The person presses Send in chat to begin.
@@ -105,7 +111,7 @@ its reader; Back to contexts restores the directory. Contexts and the other deta
 live under Explore; preferences, working folders, company information and connected tools live
 under Settings, one card each.
 Navigation stays at the top and holds Overview, Explore and Help, preserving the full
-reading width beside chat. The dashboard is dark-only, with no appearance selector. The Overview uses bundled React
+reading width beside chat. The standalone view uses a dark palette. The enrolled view also includes Operating Day and shared records. The Overview uses bundled React
 and shadcn/ui components; the detailed evidence readers retain their existing navigation.
 Installed users do not need npm or network access to load the frontend.
 
@@ -124,12 +130,12 @@ contexts. Each folder links to the contexts it uses and shows its centrally stor
 opens that project folder and passes the brain and project on every call. A broken project link
 opens the brain with a repair prompt. Other views open the brain.
 
-The prompt briefly names the current topic in the user's language, adding relevant questions or
+The prompt briefly names the current topic in English, adding relevant questions or
 notices only. Chat is optional even when nothing needs attention. Technical procedures live in
 `gtmb-use-brain`, not the visible draft. The assistant reads the latest state and exact question IDs
-through the tools, skips resolved questions and discusses related topics. Answer, Drop,
-Forget, Approve, Same or Different, connecting tools and changing settings all happen in chat
-through the existing tools and approval procedures. The link itself grants no approval.
+through the tools, skips resolved questions and discusses related topics. Answer and Forget
+are also available through note edits. Use chat for Drop, Approve, Same or Different,
+connecting tools and changing settings. The link itself grants no approval.
 
 Only questions tagged `brain-question` enter the pending brain-question list. Business tasks
 remain context information. Older untagged questions remain browsable in their contexts.

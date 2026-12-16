@@ -724,13 +724,18 @@ test("workflow: listed as a tool, lists the shipped workflows, refuses an unsett
   const { result: catalog } = await rpc("tools/list");
   const tool = catalog.tools.find(t => t.name === "workflow");
   assert.ok(tool, "workflow is in tools/list"); assert.ok(lib.RESERVED_TOOLS.has("workflow"));
-  assert.deepEqual(tool.inputSchema.properties.action.enum, ["list", "view", "create", "check", "needs", "activate", "pause", "resume", "start", "dismiss", "status", "advance", "skip", "move", "fail", "pause_run", "resume_run", "cancel", "abandon", "due"]);
+  assert.deepEqual(tool.inputSchema.properties.action.enum, ["list", "view", "create", "check", "needs", "activate", "pause", "resume", "start", "dismiss", "status", "advance", "skip", "move", "fail", "pause_run", "resume_run", "cancel", "abandon", "due", "team_status", "team_preview", "team_publish", "team_pause", "team_resume"]);
+  assert.equal(tool.inputSchema.properties.minimum.type, "integer");
+  assert.equal(tool.inputSchema.properties.preview.type, "string");
   // the same bare brain the memory_index test builds: admin.md, one context, no git
   const brain = mkdtempSync(join(tmpdir(), "gtm-workflow-mcp-"));
   mkdirSync(join(brain, "brain")); mkdirSync(join(brain, "workflows"));
   writeFileSync(join(brain, "brain", "admin.md"), lib.renderFrontmatter({ company: "Workflow Fixture", team: [{ name: "Ann Lee", handle: "ann", email: "ann@fixture.test" }] }));
   lib.writeContext(brain, "offer", { title: "Our offer" });
   writeFileSync(join(brain, "workflows", "outbound.md"), readFileSync(`${P}/templates/workflows/outbound.md`, "utf8").replace(/{{DATE}}/g, "2026-09-28").replace(/{{VERSION}}/g, "0.28.0"));
+  const team = await call("workflow", { brain, action: "team_status" });
+  assert.equal(team.isError, true);
+  assert.match(team.text, /Use an enrolled company folder/);
   const listed = await call("workflow", { brain, action: "list" });
   assert.ok(!listed.isError, listed.text); assert.match(listed.text, /- outbound: Outbound \[draft\], 4 steps/);
   const refused = await call("workflow", { brain, action: "start", slug: "outbound", context: "offer", handle: "Q4", settled: { Owner: "Ann" }, by: "ann" });
