@@ -1,0 +1,13 @@
+{
+  "eventId": "signup-two",
+  "submissionId": "second",
+  "sourceRevision": 1,
+  "formVersion": "form-v2",
+  "offer": "community",
+  "occurredAt": "2026-12-14T08:00:00.000Z",
+  "accountId": "northwind",
+  "identity": "verified",
+  "answers": { "request": "Can we bring a second team to the pilot?" },
+  "values": { "fit_score": 85 },
+  "observedAt": "2026-12-14T07:00:00.000Z"
+}

@@ -1,0 +1,13 @@
+{
+  "eventId": "signup-fieldnote",
+  "submissionId": "fieldnote-new",
+  "sourceRevision": 1,
+  "formVersion": "form-v2",
+  "offer": "community",
+  "occurredAt": "2026-12-14T08:00:00.000Z",
+  "accountId": "fieldnote",
+  "identity": "verified",
+  "answers": { "request": "Can we try this with our analytics team?" },
+  "values": { "fit_score": 85 },
+  "observedAt": "2026-12-14T07:55:00.000Z"
+}

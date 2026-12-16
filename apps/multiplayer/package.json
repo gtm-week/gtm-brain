@@ -8,7 +8,16 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 47528",
     "typecheck": "tsc --noEmit",
-    "build:workspace": "node scripts/build-workspace.mjs"
+    "demo": "node scripts/demo.mjs",
+    "rule": "node --import tsx scripts/rule.mjs",
+    "test": "node --env-file=.env.components scripts/test-components.mjs",
+    "test:browser": "npm run test:native",
+    "test:native": "node scripts/test-native.mjs",
+    "record": "GTMB_RECORD=1 node scripts/test-native.mjs",
+    "build:workspace": "node scripts/build-workspace.mjs",
+    "test:restart": "node --env-file=.env.components --import tsx scripts/restart-test.ts",
+    "test:restore": "node scripts/restore.mjs",
+    "benchmark": "node --env-file=.env.components scripts/test-components.mjs --benchmark"
   },
   "dependencies": {
     "@workflow/world-postgres": "5.6.3",
