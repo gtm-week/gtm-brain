@@ -1,0 +1,16 @@
+{
+  "opener": {
+    "text": "You mentioned a second team. What would you like them to try first?",
+    "evidenceIds": ["signup-2.r1"]
+  },
+  "questions": [
+    {
+      "text": "Which of the introductions would you like to discuss?",
+      "evidenceIds": ["introductions.r3"]
+    },
+    {
+      "text": "What would make a pilot worthwhile for the second team?",
+      "evidenceIds": ["signup-2.r1", "pilot-note.r1"]
+    }
+  ]
+}

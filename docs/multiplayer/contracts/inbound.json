@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "routineId": "community-intake",
+  "version": 1,
+  "handler": "inbound.review.v1",
+  "trigger": "signup.received",
+  "input": "signup.v1",
+  "result": "lead.decision.v1",
+  "audience": ["sales", "revops"],
+  "mode": "live",
+  "mappingRevision": "sales-fields@3",
+  "skillRevisions": ["lead-review@2"],
+  "requiredCapabilities": ["crm.read", "submissions.read", "enrichment.read", "campaigns.read"],
+  "externalActions": [],
+  "policy": {
+    "offer": "community",
+    "qualification": {
+      "kind": "score",
+      "field": "fit_score",
+      "minimum": 80,
+      "maxAgeHours": 168
+    },
+    "existingOwner": "preserve",
+    "intakeQueue": "sales-intake",
+    "fallbackOwner": "revops-on-duty",
+    "onAmbiguous": "review",
+    "sameOffer": "block-local-and-escalate",
+    "otherOffer": "flag",
+    "onQualified": "rep-follow-up",
+    "onOutsideCriteria": "record-disposition"
+  },
+  "timing": {
+    "routeWithinSeconds": 60,
+    "reviewWithinMinutes": 15,
+    "onDeadline": "escalate"
+  },
+  "handoffs": {
+    "qualified": "follow-up.requested.v1",
+    "uncertain": "review.requested.v1",
+    "outsideCriteria": "disposition.recorded.v1",
+    "confirmedBooking": "meeting.confirmed.v1"
+  }
+}
