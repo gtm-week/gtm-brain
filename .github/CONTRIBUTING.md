@@ -35,6 +35,7 @@ plugins/gtm-brain/              everything that ships
 .agents/plugins/marketplace.json   the Codex marketplace entry
 .claude-plugin/marketplace.json    the Claude Code one, generated
 frontend/dashboard/             dashboard frontend source and browser tests; built assets ship with the plugin
+apps/multiplayer/               team service, shared workspace source, synthetic demo and integration tests
 scripts/sync-derived.mjs        regenerates derived text, schemas and the Claude Code declarations
 scripts/check-version-bump.mjs  CI: a pull request that changes what ships bumps the version
 scripts/migrate-install.mjs     moves an installation from the old gtm-os name (docs/MIGRATING.md)
@@ -132,3 +133,10 @@ writing; the suite and CI run that check too.
   tells shipped instructions from a person's own edits.
 - **Updates must be safe.** Preserve people's data and entry points from one release to the
   next, validate before installing, and keep the brain refresh repeatable.
+
+## Team changes
+
+See the [local runbook](../apps/multiplayer/README.md) for both dashboard builds, demo setup,
+database migration tests, browser checks and optional Codex app-server check. Keep company
+credentials, generated profiles, database files and raw session captures outside Git.
+Check that unlinked folders still work and the committed browser assets match their sources.

@@ -1,0 +1,824 @@
+/* A single shell for the connected dashboard. Standalone Brain pages
+   keep their own navigation, colors and native search input. */
+body.unified {
+  --display: var(--body);
+  --label: var(--body);
+  --ink: #1c1d21;
+  --muted: #626671;
+  --rule: #e4e5e9;
+  --soft: #f6f7f9;
+  --accent: #2456a7;
+  --section: var(--accent);
+  font-size: 14px;
+  letter-spacing: -0.012em;
+}
+.unified .app .app-header {
+  display: none;
+}
+.unified .app {
+  min-height: calc(100vh - 56px);
+}
+.unified .app .main {
+  max-width: 1240px;
+  margin: auto;
+  padding: 36px 4.5% 90px;
+}
+.unified .view-toolbar:has(#location[hidden]):has(#view-back[hidden]):has(#chat-instruction:empty),
+.unified #view-scope:empty,
+.unified #manual-edits:empty,
+.unified #compile-notice:empty {
+  display: none;
+}
+.unified .view.on > .head {
+  margin: 0 0 22px;
+}
+.unified .view.on > .head h1 {
+  font: 650 26px/1.24 var(--body);
+  letter-spacing: -0.05em;
+}
+.unified .view.on > .head .sub {
+  font: 400 14px/1.53 var(--body);
+  max-width: 80ch;
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.unified .view :is(button, input, select, textarea):not(.linkbtn, .ent-row, .cfg-tabs button) {
+  border-radius: 7px;
+}
+.unified .app :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+.unified
+  :is(
+    .pl-card,
+    .settings-card,
+    .ent-wrap,
+    .wf-how,
+    .wf-card,
+    .doc-body,
+    .mem-form,
+    .fd-card,
+    .sk-card
+  ) {
+  border-color: var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: none;
+}
+.unified .view :is(.pl-card, .settings-card, .ent-wrap, .wf-how, .wf-card, .mem-form) {
+  margin-top: 0;
+}
+.unified .view :is(.pl-card, .settings-card, .wf-how, .wf-card, .sk-card, .fd-card) :is(h2, h3) {
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  font-family: var(--body);
+}
+.unified
+  .view
+  :is(.settings-card, .pl-card, .fd-card, .sk-card, .wf-card, .brain-setup)
+  a:not(.btn, .ov-act),
+.unified .view .linkbtn {
+  color: var(--accent);
+}
+.unified .view :is(.ov-do, .settings-action, .sk-acts a, .wf-acts a, .ov-act, .doc-edit-btn) {
+  font: 520 13px/1.4 var(--body);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 2px #1111;
+  padding: 7px 11px;
+}
+.unified .view :is(.ov-do, .settings-action, .sk-acts a, .wf-acts a, .ov-act, .doc-edit-btn):hover {
+  background: var(--soft);
+  border-color: #b7beca;
+}
+.unified :is(.view, .gb-tools) :focus-visible {
+  outline: 2px solid #3475ce;
+  outline-offset: 2px;
+}
+.unified .view h1:focus {
+  outline: none;
+}
+.unified
+  :is(.settings-card, .ent-wrap, .pl-card, .fd-card, .wf-card, .sk-card)
+  :is(code, .pl-path) {
+  background: var(--soft);
+  color: #4d5361;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.unified .settings-card .folder-link small {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.unified .settings-card,
+.unified .settings-card .setting-row {
+  overflow-wrap: anywhere;
+}
+.unified .settings-card :is(h2, h3, .kv, strong),
+.unified .settings-card .settings-disclosure {
+  color: var(--ink);
+}
+.unified .settings-card .settings-action {
+  color: var(--ink);
+}
+.unified .view .settings-card-head {
+  padding: 18px 0 12px;
+}
+.unified .view .settings-card-head h2,
+.unified .view .settings-disclosure > summary {
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+}
+.unified .view .settings-card-head p,
+.unified .view .setting-row p {
+  font-size: 13px;
+}
+.unified .view .settings-card .pl-list {
+  padding-bottom: 15px;
+}
+.unified .view .setting-row {
+  gap: 12px;
+}
+.unified .view .setting-row > strong {
+  font-weight: 550;
+}
+.unified .view .settings-action {
+  justify-self: start;
+}
+.unified .app .view .setting-row .settings-action {
+  justify-self: end;
+}
+/* Overview. Local setup, decisions and source status have different scopes. */
+.unified .brain-setup {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  padding: 0 18px;
+}
+.unified .brain-setup summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  min-height: 54px;
+}
+.unified .brain-setup summary::-webkit-details-marker {
+  display: none;
+}
+.unified .brain-setup summary strong {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.unified .brain-setup summary span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.unified .brain-setup summary:after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+}
+.unified .brain-setup[open] summary:after {
+  transform: rotate(-135deg);
+}
+.unified .brain-setup .rowline {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.unified .brain-setup .sum,
+.unified .brain-setup p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.unified .brain-setup .sum {
+  margin-bottom: 14px;
+}
+.unified .brain-setup .cur {
+  color: var(--accent);
+}
+.unified .brain-setup .done {
+  color: var(--green);
+}
+.unified .brain-status {
+  font-size: 14px;
+  color: var(--ink);
+  margin: 0;
+}
+.unified .view .ov-suggest {
+  font-size: 13px;
+  margin: 6px 0 0;
+  gap: 4px 12px;
+}
+.unified .view #ov-more {
+  margin: 28px 0 0;
+}
+.unified .ov-house .ov-house-sub {
+  display: none;
+}
+.unified .view .ov-house > summary {
+  gap: 9px;
+  padding: 0 3px 12px 0;
+}
+.unified .view .ov-house > summary h2,
+.unified .view .ov-head h2 {
+  font: 630 16px/1.5 var(--body) !important;
+  letter-spacing: -0.035em;
+}
+.unified .view .ov-badge,
+.unified .view .ov-house .ov-badge {
+  height: 21px;
+  min-width: 22px;
+  border-radius: 6px;
+  font: 550 12px var(--body);
+  color: var(--muted);
+  background: #f0f1f3;
+  padding: 0 6px;
+}
+.unified .view .ov-house-list {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  gap: 0;
+}
+.unified .view .ov-house-list > li {
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 13px 16px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 520;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.unified .view .ov-house-list > li:first-child {
+  border-radius: 10px 10px 0 0;
+}
+.unified .view .ov-house-list > li:last-child {
+  border-radius: 0 0 10px 10px;
+  border-bottom: 0;
+}
+.unified .view .ov-house-list > li:only-child {
+  border-radius: 10px;
+}
+.unified .view .ov-house-list > li.ov-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 20px;
+}
+.unified .view .ov-row > details > summary {
+  grid-template-columns: 30px minmax(0, 1fr) 12px;
+  gap: 10px;
+}
+.unified .view .ov-row > details > summary:after {
+  border-color: var(--muted);
+  width: 6px;
+  height: 6px;
+}
+.unified .view .ov-fig {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  font: 600 13px var(--body);
+  border-radius: 7px;
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.unified .view .ov-detail {
+  margin: 10px 0 0 40px;
+}
+.unified .view .ov-item {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.unified .view .ov-item p {
+  color: var(--muted);
+}
+.unified .view .ov-item .ov-kind {
+  color: var(--amber);
+}
+.unified .view .ov-item.high .ov-kind {
+  color: var(--red);
+}
+.unified .view :is(.ov-head, .mentor-lead) {
+  margin-bottom: 10px;
+}
+.unified .view .mentor-lead {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  max-width: 100ch;
+}
+.unified .view .fd {
+  margin-top: 30px;
+}
+.unified .view .fd-grid {
+  gap: 14px;
+}
+.unified .view .fd-card {
+  border: 1px solid var(--rule);
+  padding: 16px;
+  gap: 8px;
+}
+.unified .fd-card .fd-use {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.unified .fd-card .fd-weak {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--amber);
+}
+.unified .fd-peers .fd-card.on {
+  box-shadow: 0 0 0 1px #91b3da;
+  border-color: #91b3da;
+}
+.unified .fd-card .fd-links {
+  gap: 6px 16px;
+}
+.unified .view .fd-card h3 {
+  font-size: 15px;
+  font-weight: 620;
+}
+.unified .fd-card .fd-chips {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+/* Workflow, Skills, configuration and saved documents */
+.unified .view .filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 33px;
+  padding: 6px 11px;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  color: var(--ink);
+  font: 500 13px var(--body);
+  letter-spacing: -0.012em;
+  text-transform: none;
+}
+.unified .view .filter-pill:is(.selected, .on, [aria-pressed='true']),
+.unified .view .cfg-tabs button.on {
+  background: #eef1f6;
+  border-color: transparent;
+  color: var(--ink);
+}
+.unified .view .filter-pill:hover,
+.unified .view .cfg-tabs button:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.unified .view .filter-pill .pill-count {
+  color: var(--muted);
+  background: none;
+  font: 500 12px var(--body);
+  letter-spacing: 0;
+  padding: 0;
+}
+.unified .view .cfg-tabs {
+  gap: 3px;
+  flex-wrap: wrap;
+  border: 0;
+  overflow: visible;
+}
+.unified .view .cfg-tabs button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 7px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 520;
+  padding: 7px 10px;
+  color: var(--muted);
+  max-width: 100%;
+  white-space: normal;
+}
+.unified .view .cfg-tabs .pl-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.unified .view .sk-market {
+  padding: 0;
+  border: 0;
+}
+.unified .view .sk-market > h2,
+.unified .view .sk-market > p.m {
+  display: none;
+}
+.unified .view .sk-market .sk-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(100%);
+}
+.unified .view .sk-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 14px;
+}
+.unified .view .sk-grid .sk-cat {
+  font: 600 14px var(--body);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-transform: none;
+  margin-top: 8px;
+}
+.unified .view .sk-grid .sk-cat .pl-count {
+  margin-left: 0;
+  color: var(--muted);
+}
+.unified .view .sk-grid .sk-card {
+  border: 1px solid var(--rule);
+  padding: 17px;
+}
+.unified .view .sk-card h3 {
+  font-weight: 620;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.unified .view .sk-card .skill-example-label {
+  color: var(--muted);
+  font: 500 12px var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.unified .view .sk-market .sk-search-row input {
+  background: white;
+  color: var(--ink);
+  border-color: #dedfe4;
+}
+.unified .view .sk-market .sk-search-row input::placeholder {
+  color: var(--muted);
+}
+.unified .view .sk-market .sk-search-row .explore-search {
+  background: transparent;
+}
+.unified .view .wf-how {
+  border-color: var(--rule);
+}
+.unified .view .wf-how .help-steps li {
+  background: var(--soft);
+  border: 0;
+  border-radius: 7px;
+}
+.unified .view .wf-acts {
+  flex-wrap: wrap;
+}
+.unified .view :is(.pl-card, .sk-card, .ent-wrap, .wf-card, .doc-body) {
+  min-width: 0;
+}
+.unified .view .ent-side {
+  background: var(--soft);
+}
+.unified .view .ent-tools,
+.unified .view .ent-list {
+  background: var(--surface);
+}
+.unified .view .ent-row {
+  border-radius: 6px;
+}
+.unified .view .ent-row:is(:hover, .on) {
+  background: #f1f4f8;
+}
+.unified
+  .view
+  :is(
+    .mem-menu,
+    .doc-toc,
+    .ent-popover,
+    .explore-list,
+    .context-list,
+    #mem-list,
+    .mem,
+    .context-row,
+    .explore-row,
+    .mem-form,
+    .doc-toolbar,
+    .doc-top,
+    .doc-read,
+    .doc-preview,
+    .doc-write,
+    #ch-pane
+  ) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rule);
+}
+.unified .view :is(.context-row, .explore-row, .mem):hover {
+  background: var(--soft);
+}
+/* Older saved links open these readers directly, including from local search. */
+.unified
+  .view
+  :is(
+    .context-name strong,
+    .explore-row strong,
+    .mem .c,
+    .context-detail-layout h2,
+    .context-feature h3
+  ),
+.unified
+  #entity-detail
+  :is(h2, h4, summary, .entity-timeline > .timeline-row p, .entity-assets > h2) {
+  color: var(--ink);
+}
+.unified .view .memory-date,
+.unified .view .chstream .msg .who .t,
+.unified .view .chstream .msg .x,
+.unified .view .context-meta,
+.unified #entity-detail p.entity-note {
+  color: var(--muted);
+}
+.unified .view .context-meta span,
+.unified .view .explore-row > span:last-child,
+.unified #entity-detail h4 .linkbtn {
+  color: var(--accent);
+  background: transparent;
+}
+.unified .view .explore-row {
+  --section: var(--accent);
+}
+.unified
+  .view
+  :is(
+    .context-list,
+    .explore-list,
+    #ch-pane,
+    #entity-detail,
+    .entity-timeline,
+    .sources > summary,
+    .sources > .source-list,
+    #people-list .rows
+  ) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rule);
+  border-radius: 9px;
+}
+.unified .view :is(.in-use, .msg .av) {
+  background: var(--soft);
+  color: var(--ink);
+}
+.unified .view #entity-detail #entity-title {
+  font-size: 24px;
+}
+.unified .view #entity-detail .entity-head {
+  flex-wrap: wrap;
+}
+.unified .app .view-toolbar #location,
+.unified .app .view-toolbar #location :is(button, span) {
+  padding: 0;
+  font: 500 13px var(--body);
+  letter-spacing: normal;
+  text-transform: none;
+  background: transparent;
+  color: var(--muted);
+}
+.unified .app .view-toolbar #location button {
+  color: var(--accent);
+}
+.unified .app .view-toolbar #location span:last-child {
+  color: var(--ink);
+}
+.unified .app .view.on > .head h1:after {
+  display: none;
+}
+.unified .app .view .memory-pill-group .filter-label {
+  font: 520 13px var(--body);
+  letter-spacing: normal;
+  text-transform: none;
+  flex-shrink: 0;
+}
+.unified .app .view .memory-pill-group .context-filter-dropdown {
+  min-width: 0;
+}
+.unified .view .pl-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+.unified .view .pl-table {
+  border-spacing: 0;
+}
+.unified .view :is(.doc-head, .doc-actions) {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.unified .view .doc-body :is(table, pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.unified .view .doc-body :is(h1, h2, h3, p) {
+  overflow-wrap: anywhere;
+}
+.unified .view .doc-body pre,
+.unified .view .doc-body code {
+  background: var(--soft);
+  color: var(--ink);
+}
+@media (max-width: 1140px) {
+  .unified .app .main {
+    padding: 26px 24px;
+  }
+}
+@media (max-width: 760px) {
+  .unified .view .ov-house-list > li,
+  .unified .view .ov-house-list > li.ov-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 13px;
+  }
+  .unified .view .ov-house-list > li:not(.ov-row) {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .unified .view .ov-do {
+    align-self: flex-start;
+    justify-self: start;
+    grid-column: 2;
+  }
+  .unified .view .ov-row .ov-do {
+    margin-left: 40px;
+  }
+  .unified .view .ov-what {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .unified .view .ov-suggest {
+    gap: 0 12px;
+  }
+  .unified .view .ov-suggest span:first-child {
+    flex-basis: 100%;
+  }
+  .unified .view .fd-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unified .view .fd-card .fd-facts {
+    grid-column: 1;
+  }
+  .unified .view .cfg-tabs button {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .unified .view .cfg-tabs button .pl-count {
+    font-size: 11px;
+  }
+  .unified .view .settings-card {
+    padding-inline: 14px;
+  }
+  .unified .view .setting-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .unified .view #cfg-docs .pl-table thead {
+    clip-path: inset(100%);
+    contain: strict;
+  }
+  .unified .view #cfg-docs .pl-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .unified .view #cfg-docs .pl-table td.pl-go {
+    white-space: normal;
+  }
+}
+@media (max-width: 730px) {
+  .unified .app .main {
+    padding: 22px 16px;
+  }
+  .unified .view #entity-detail .entity-overview,
+  .unified .view .context-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unified .view #entity-detail #entity-neighborhood {
+    padding: 0;
+    border: 0;
+  }
+  .unified .app .view-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .unified .app .view .doc-top .doc-actions,
+  .unified .app .view .memory-pill-group,
+  .unified .app .view .memory-pill-group select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .unified .view.on > .head h1 {
+    font-size: 23px;
+  }
+  .unified .view.on > .head .sub {
+    font-size: 13px;
+  }
+  .unified .brain-setup {
+    padding: 0 12px;
+  }
+  .unified .brain-setup summary {
+    gap: 8px;
+  }
+  .unified .brain-setup summary span {
+    font-size: 12px;
+  }
+}
+.unified .view .ov-house-list > li.ov-row {
+  align-items: start;
+}
+.unified .view .ov-row > details > summary {
+  min-height: 34px;
+}
+.unified .view svg.ov-fig {
+  width: 30px;
+  height: 28px;
+  padding: 4px;
+}
+.unified .view .ov-row .ov-detail-list li {
+  border-color: var(--rule);
+  padding-block: 8px;
+  font-size: 13px;
+  font-weight: 450;
+}
+.unified .view .ov-row .ov-detail-list li b {
+  font-weight: 550;
+  margin-right: 6px;
+}
+.unified .view .ov-row .ov-detail-list li .ov-note {
+  color: var(--muted);
+}
+.unified .view .ov-mini {
+  color: var(--accent);
+}
+.unified .view .fd-check summary {
+  color: var(--amber);
+  font-size: 12.5px;
+  cursor: pointer;
+  font-weight: 520;
+}
+.unified .view .fd-check[open] .fd-weak {
+  margin-top: 8px;
+}
+.unified .view .sk-market .sk-card a:not(.linkbtn) {
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  box-shadow: none;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.unified .view .sk-market .sk-card a:hover {
+  background: var(--soft);
+}
+.unified .view .sk-market input#skill-search {
+  border-radius: 7px;
+}
+.unified .view .pl-count {
+  font-variant-numeric: tabular-nums;
+}
+.unified .view .sk-grid .sk-cat .pl-count {
+  margin-inline-start: 2px !important;
+}
+.unified .view .ov-detail-list li:first-child {
+  border-top: 0;
+}
+.unified .view .brain-setup .rowline > .n {
+  min-width: 170px;
+}
+.unified .view .brain-setup .rowline > .m {
+  flex: 1 1 210px;
+}
+.unified .view .ov-detail-list li:not(:last-child) {
+  border-bottom: 1px solid var(--rule);
+}
+@media (max-width: 500px) {
+  .unified .view .brain-setup .rowline {
+    gap: 4px;
+  }
+  .unified .view .ov-detail {
+    margin-left: 0;
+  }
+  .unified .view .ov-detail-list li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}

@@ -34,8 +34,16 @@ test("no file that ships or documents the plugin still names a skill the old way
   for (const f of files) { let t; try { t = readFileSync(join(REPO, f), "utf8"); } catch { continue; }
     // the upgrade guide names the old commands on purpose, in its own section
     if (f === "plugins/gtm-brain/MANUAL.md") t = t.replace(/## Updating to 0\.36[\s\S]*?(?=\n## Updating to 0\.35)/, "");
-    // the server runs the workflow operation script by its folder name, which is not a skill
-    if (f === "plugins/gtm-brain/server/server.mjs") t = t.replaceAll('run(brain, "gtm-brain-workflow/workflow.mjs"', "");
+    // The server calls two scripts by their stable folder paths. Neither is a skill.
+    if (f === "plugins/gtm-brain/server/server.mjs") {
+      for (const script of ["workflow.mjs", "team.mjs"]) {
+        const path = "gtm-brain-workflow/" + script;
+        assert.ok(existsSync(join(P, "scripts", path)));
+        const call = 'run(brain, "' + path + '"';
+        assert.ok(t.includes(call), path);
+        t = t.replaceAll(call, "");
+      }
+    }
     if (f === "README.md") t = t.replace(/Until 0\.35 the skills were named `\/gtm-brain-<name>`/, "");
     if (names.hasOldSkillNames(t)) left.push(f); }
   assert.deepEqual(left, []);

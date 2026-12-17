@@ -12,6 +12,7 @@
    The chats go nowhere but the model run the pass starts. The notes are committed without a push of their
    own; the next commit in the brain shares them with the team like any note, and that is usually the summary
    run right after the pass, so before the person has seen the line. Host specifics live in lib/host.mjs. */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, appendFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { tmpdir } from "node:os";
@@ -21,6 +22,18 @@ import { host } from "./host.mjs";
 import { readProjects, resolveBrain, listContexts, effectiveMemories, currentPerson, readAdmin, logActivity } from "./brain.mjs";
 import { acquireProcessLock, releaseProcessLock } from "./process-lock.mjs";
 import { workDir } from './brain-paths.mjs';
+
+// Only a digest is kept. A later host compaction can drop a tool result
+// while keeping a follow-up that quotes it.
+export const liveMarker = "[GTM Brain live evidence]";
+function excludedChat(root, id) {
+  return join(workDir(root), "capture-exclusions", createHash("sha256").update(id).digest("hex"));
+}
+export function excludeFromCapture(root, id) {
+  if (!id) return;
+  mkdirSync(join(workDir(root), "capture-exclusions"), { recursive: true, mode: 0o700 });
+  writeFileSync(excludedChat(root, id), "", { mode: 0o600 });
+}
 
 export const CAP = 200000, CHAT_CAP = 50000, LATE_HOURS = 36;
 const FIRST_LOOKBACK_MS = 864e5;          // a first pass reads the last day
@@ -128,7 +141,20 @@ export function planPass(root, { now = nowMs(), settings = captureSettings(root)
   for (const c of list) {
     const home = chatHome(root, c.cwd, folders);
     if (!home) { elsewhere.push(c.id); continue; }
-    const all = h.turns(c.file).map(t => ({ ...t, text: compactText(t.text, t.role) })).filter(t => t.text);
+    if (existsSync(excludedChat(root, c.id))) { covered.push(c.id); continue; }
+    // Read the turns before scanning the raw log. A live answer appended
+    // between those reads must never enter the prompt as a quoted follow-up.
+    let turns;
+    try {
+      turns = h.turns(c.file);
+      if (readFileSync(c.file, "utf8").includes(liveMarker)) {
+        // A host can lack a session ID at query time and compact this marker
+        // later. Persist only the digest once the chat can be identified.
+        excludeFromCapture(root, c.id);
+        covered.push(c.id); continue;
+      }
+    } catch { continue; }
+    const all = turns.map(t => ({ ...t, text: compactText(t.text, t.role) })).filter(t => t.text);
     const prior = cursors[c.id] || {};
     const from = prior.size && c.size < prior.size ? 0 : Math.min(prior.turns || 0, all.length);
     const fresh = all.slice(from);
@@ -174,9 +200,12 @@ function savedFrom(root, ids) {
   return out;
 }
 function savedBlock(saved, id) { return saved.get(id)?.length ? [`saved from this chat:\n${saved.get(id).slice(0, 40).map(s => `- ${s}`).join("\n")}`] : []; }
+// A live read can finish after planning or while the model is running.
+const eligibleChats = (root, plan) => plan.chats.filter(c => !existsSync(excludedChat(root, c.id)));
 export function buildPrompt(root, plan) {
-  const saved = plan.saved || savedFrom(root, plan.chats.map(c => c.id));
-  return promptHeader(root, plan.chats) + plan.chats.map(c => [
+  const chats = eligibleChats(root, plan);
+  const saved = plan.saved || savedFrom(root, chats.map(c => c.id));
+  return promptHeader(root, chats) + chats.map(c => [
     `=== chat ${c.id}${c.project ? ` (project ${c.project})` : ""}`,
     ...savedBlock(saved, c.id),
     ...c.earlier.map(t => `earlier ${turnLine(t)}`),
@@ -228,7 +257,7 @@ export function readCandidates(text, plan, root) {
   if (!Array.isArray(notes)) return null;
   // belt and braces: a note whose text holds a secret (or the mark left where one was) is not a note to keep
   notes = notes.filter(n => { const t = typeof n?.content === "string" ? n.content : ""; return !t.includes(SECRET_MARK) && redactSecrets(t) === t; });
-  const byId = new Map(plan.chats.map(c => [c.id, c]));
+  const byId = new Map(eligibleChats(root, plan).map(c => [c.id, c]));
   const active = new Set(listContexts(root, { includeMemories: false }).filter(c => c.status === "active").map(c => c.slug));
   const have = new Set(listContexts(root).flatMap(c => effectiveMemories(c.memories || []).filter(m => !m.retracts).map(m => fold(m.content))));
   const kept = [], dropped = [];

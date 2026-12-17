@@ -192,7 +192,7 @@ reads. The local dashboard needs no login and always belongs in the Codex pane.
   commit path is one activity path; `lib.save()` is the person's save (commit of `BRAIN_PATHS`,
   push when there is a remote). `readContext` exposes `rule` and `now` (learned working guidance, possibly empty); nobody splits
   "When loaded" by hand.
-- The dashboard is a viewer with three writes, all accepted only from the page itself (this
+- The standalone dashboard has three local editors, all accepted only from the page itself (this
   server's own Origin and Host, a token made at each server start, JSON only, never under
   `GTM_BRAIN_RUN`). A document can be edited and saved (`POST /document`, which runs
   `document.mjs --update`). An entity or a relation can be changed through a fixed list of nine
@@ -201,8 +201,9 @@ reads. The local dashboard needs no login and always belongs in the Codex pane.
   kind or, for an open question, answered through five operations (`POST /memory-edit`,
   `server/memory-edit.mjs`), each one call of the remember script; no line of a notes file
   is edited or removed. A prepared Codex message on the page is copied for the chat already
-  open, since a new chat would replace the pane the dashboard is shown in. Everything else stays view-only: its server serves files, search reads and
-  revision events, never other actions or background jobs. Chat about this uses a codex://threads/new link with the absolute
+  open, since a new chat would replace the pane the dashboard is shown in. Only an explicitly enrolled device with the desk enabled can also use
+  `POST /desk-action` for private reviews and permitted company actions. See
+  [write boundaries](docs/multiplayer/architecture.md#which-controls-write). Background execution stays outside the dashboard. Chat about this uses a codex://threads/new link with the absolute
   selected project folder (or brain folder for brain-wide views) and a prepared prompt; the person presses Send in Codex. Saved answers link to
   the question ID through retracts and refresh the viewer without waiting for compilation.
   Only questions tagged brain-question enter the pending brain-question list; CRM tasks and
@@ -212,3 +213,11 @@ reads. The local dashboard needs no login and always belongs in the Codex pane.
   substituted in `.mcp.json`; use `cwd: "./"`.
 - One commit path: every writer calls `lib.commit()` and prints its note. One cover writer:
   `lib.writeContext()`. Do not add `git` calls or hand-written frontmatter in a skill.
+
+## Team review build
+
+- The company service and its browser tests live in `apps/multiplayer/`. See the [local runbook](apps/multiplayer/README.md).
+  The plugin keeps one MCP registration and no runtime package dependencies.
+- For changes to the shared interface run `npm run build:workspace --prefix apps/multiplayer`.
+  Check the generated workspace JS and CSS into the plugin. The standalone frontend has its own build.
+- The demo uses isolated fixtures. Do not copy company responses or credentials into brain files, logs or recordings.

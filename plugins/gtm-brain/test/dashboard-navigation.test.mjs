@@ -106,9 +106,11 @@ test('search results are bounded, escaped, navigable and omit copied originals c
 });
 
 
-test('desktop appearance is dark-only with no saved theme or palette overrides',()=>{
+test('saved copies keep their standalone styles and have no live workspace credentials',()=>{
  const html=readFileSync(new URL('../scripts/gtm-brain-render/home.template.html',import.meta.url),'utf8');
  assert.match(html,/color-scheme:dark/);
+ assert.match(html,/<!-- live workspace -->/);
+ assert.doesNotMatch(html,/Bearer |<meta name="live-workspace"/);
  assert.doesNotMatch(html,/data-theme|gtm-theme|gtm-palette|prefers-color-scheme|localStorage/);
 });
 

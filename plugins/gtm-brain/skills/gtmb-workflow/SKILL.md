@@ -111,3 +111,16 @@ The brain's rules (RULES.md, Our rules) bind every step, whatever skill it names
 - The gate date is the brain's; the person's "it's ready" is an `advance` with the answer.
 - A `pending` step is not done early: it is skipped with a reason, or it waits.
 - Say "run" and "step" to the person; never the tag names or memory ids.
+
+## Change the score for shared intake
+
+In an enrolled company folder, an engineer can use the existing workflow tool.
+Run `team_status` first. On request, `team_preview` saves a shared draft with
+`minimum` (0 to 100) and tests the routing decisions. Show the difference,
+recipient and preview ID. Confirm publication with the person before calling
+`team_publish` with that exact `preview`. Publication activates the tested rule
+and unpauses intake. If the draft changed, test again. Check `team_status`
+for the first run. On request, `team_pause` holds automatic routing and
+`team_resume` rechecks waiting runs. Existing calls keep their owners.
+Keep company results out of local notes and respect the normal approval
+process for workplace and interaction changes.

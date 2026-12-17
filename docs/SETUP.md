@@ -1,10 +1,8 @@
-# gtm-brain v0: setup and test manual
+# Set up the standalone plugin
 
-For anyone picking this up (Łukasz first). Everything here runs locally on macOS or Linux:
-Codex, git, Node 22.16+ or 24+. No accounts, no servers.
-
-Branch: `main`. This manual
-grows with the steps: each section is a step you can run and check.
+Use Codex, Git and Node 22.16+ or 24+ on macOS or Linux. The standalone plugin needs no team service.
+For the two-company exercise on the review branch, use the [demo instructions](multiplayer/demo.md).
+The version examples below refer to the current checkout. The public install follows main.
 
 ## 0. Prerequisites
 
@@ -28,10 +26,10 @@ needed only if you later choose to share your own private company brain through 
 codex plugin marketplace add gtm-week/gtm-brain   # straight from GitHub (verified)
 codex plugin marketplace upgrade gtm-brain        # refresh an existing marketplace snapshot
 codex plugin add gtm-brain@gtm-brain
-codex plugin list | grep gtm-brain                                      # installed, enabled, 0.41.0
+codex plugin list | grep gtm-brain                                      # installed, enabled, 0.44.0
 ```
 
-The [install message](../README.md#1-install) runs these for you. The upgrade line refreshes a
+The [install message](../README.md#work-alone-with-the-plugin-on-main) runs these for you. The upgrade line refreshes a
 marketplace snapshot that is already on the computer. The last line must show the plugin
 installed and enabled. There are no hooks to approve and nothing to build. Then start a new
 chat in an empty folder and send `/gtmb-start`.
@@ -88,7 +86,7 @@ new chat in Codex on the test folder (restart the app only if old skills linger)
 Set this once in your shell; the scripts below use it:
 
 ```bash
-export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.41.0
+export PLUGIN_ROOT=~/.codex/plugins/cache/gtm-brain/gtm-brain/0.44.0
 ```
 
 In a chat the skills run as GTM Brain tools: you see "Remembering", "Searching the brain",
@@ -298,7 +296,7 @@ memories, medium under 10, high above.
 
 `.gtm-brain/home/index.html` is a read-only view of the brain, rebuilt after each saved change.
 The local server listens on `127.0.0.1`; `.gtm-brain/dash.json` holds its stable address.
-The dashboard always opens in the Codex pane and needs no login. Legacy `dashboard_browser`
+The standalone live dashboard opens in the Codex pane and needs no login. Legacy `dashboard_browser`
 values are ignored. Chrome setup is offered separately during onboarding for approved website
 work that needs existing logins; MCP connectors remain the first choice.
 
@@ -308,7 +306,7 @@ work that needs existing logins; MCP connectors remain the first choice.
 - **Chat about this** opens a new Codex task in the absolute brain folder, with the current
   view and question references in a prepared prompt. Press Send to begin. It uses
   `codex://threads/new?path=<encoded-folder>&prompt=<encoded-prompt>`.
-- Answers, corrections, approvals, connections and settings all go through Codex tools.
+- The local page can save documents, edit entities and correct notes through guarded routes. Approvals, connections and settings go through the plugin. See [team write permissions](multiplayer/architecture.md#which-controls-write) for enrolled devices.
   The dashboard has no Add, Answer, Drop or approval controls and cannot start jobs.
 - After an answer is saved with `retracts` pointing to its question, the viewer refreshes
   from the completed render, preserving view, search and scroll. It does not wait for a

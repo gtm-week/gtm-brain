@@ -98,3 +98,63 @@ jobs:
           name: dashboard-browser-results
           path: frontend/dashboard/.e2e/results/
           retention-days: 7
+
+  operating-day:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/multiplayer
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/multiplayer/package-lock.json
+      - name: Locate PostgreSQL 18 and Chrome
+        run: |
+          if [ ! -x /usr/lib/postgresql/18/bin/initdb ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-18
+          fi
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+          echo "GTMB_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+      - name: Check the real plugin manifest and skill inventory
+        working-directory: .
+        run: |
+          npm install --prefix "$RUNNER_TEMP/validator" --no-audit --no-fund @anthropic-ai/claude-code-linux-x64@2.1.347
+          export PATH="$RUNNER_TEMP/validator/node_modules/@anthropic-ai/claude-code-linux-x64:$PATH"
+          claude plugin validate plugins/gtm-brain
+          node --test --test-name-pattern='AC1: all shipped' plugins/gtm-brain/test/claude-host.test.mjs
+      - name: Build and verify the shared workspace
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build:workspace
+          git diff --exit-code -- ../../plugins/gtm-brain/scripts/gtm-brain-render/ui/
+          node ../../docs/multiplayer/diagrams/render.mjs --check
+          npm run build
+      - name: Rehearse the two-company setup and cleanup
+        run: node scripts/test-demo.mjs
+      - name: Check local processing and recovery
+        run: |
+          npm run demo -- --components --setup-only
+          npm test
+          npm run test:restart
+          npm run benchmark
+          npm run test:restore
+          npm run demo -- --components --stop
+      - name: Exercise browser and MCP handoffs without a model session
+        run: |
+          npm run demo -- --detach
+          npm run test:native
+      - name: Stop disposable services
+        if: always()
+        run: |
+          npm run demo -- --stop
+          npm run demo -- --components --stop

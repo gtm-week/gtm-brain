@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// The dashboard's local server: files and notifications after a completed render, read-only, with one exception.
+// The local dashboard serves the rendered folder and accepts guarded edits from its own page.
 // --start / --open / --open-chrome / --url / --stop manage the viewer's local server.
-// Chat about this is a codex:// link; this server never runs brain actions or Codex jobs.
-// The one write: POST /document saves the text of a document the person edited on the page, through the
+// Chat about this is a codex:// link. The server never starts Codex jobs.
+// POST /document saves the text of a document the person edited on the page, through the
 // document script (scripts/gtm-brain-documents/document.mjs --update), never a file write of its own. It asks for
 // this server's own Origin, a token made at each start and served only inside the page, JSON, a body within the
 // document limit, a path lib/documents lists, and the hash of the file as the person opened it (saveDocument).
+import { connection, dashboardActivity } from '../lib/company-activity.mjs';
+import { deskAction } from './desk-action.mjs';
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, openSync, statSync, watch, createReadStream, fstatSync, closeSync, constants, realpathSync } from "node:fs";
 import { join, resolve, normalize, extname } from "node:path";
@@ -36,11 +38,12 @@ const requestedPort = configuredPort === undefined ? undefined : Number(configur
 // A project belongs to this opening URL, never to shared dashboard state.
 const project = args.find(a => a.startsWith("--project="))?.slice(10) || "";
 if (project && !lib.readProjects(root).some(p => p.slug === project)) { console.error(`Unknown dashboard project: ${project}`); process.exit(1); }
-const viewingUrl = url => project ? `${url}#view=home&project=${encodeURIComponent(project)}` : url;
+const viewingUrl = url => connection(root) ? url+'#op=day'+(project?'&project='+encodeURIComponent(project):'') : project ? `${url}#view=home&project=${encodeURIComponent(project)}` : url;
 // A second write, for the Entities tab's forms: POST /entity-edit (server/entity-edit.mjs), a fixed list of named
 // operations, each one call of the entity or remember script, behind the same guard and token. 6 added it.
 // A third, for the Memories tab's menu on a note: POST /memory-edit (server/memory-edit.mjs), five named operations,
 // each one call of the remember script, behind the same guard and token. 7 added it.
+// Enrolled devices add checked GET /activity and, with the desk enabled, guarded POST /desk-action.
 // The server's protocol: a start replaces a running server of another one. 4 added /file, so a server an
 // older plugin left running (no /file) is retired on the first start after an upgrade. 5 added POST /document.
 const PROTOCOL = 7;
@@ -167,6 +170,19 @@ function serve() {
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return json(res, 403, { ok: false, note: "not this host" });
     const url = new URL(req.url, "http://127.0.0.1");
     if (req.method === 'GET' && url.pathname === '/refresh.json') return json(res, 200, dashboardRefreshState(root));
+    if (req.method === 'GET' && url.pathname === '/activity') {
+      if (req.headers['x-gtm-brain-token'] !== EDIT_TOKEN || req.headers['sec-fetch-site']==='cross-site')
+        return json(res,403,{ok:false});
+      try {
+        return json(res,200,await dashboardActivity(root,url.searchParams.get('project')||''));
+      } catch { return json(res,503,{ok:false,note:'Activity unavailable. Check your connection and permissions.'}); }
+    }
+    if (req.method === 'POST' && url.pathname === '/desk-action' && connection(root)?.desk === true) {
+      try {
+        const {status,body}=await deskAction(root,req,host,EDIT_TOKEN);
+        return json(res,status,body);
+      } catch { return json(res,503,{error:'Cannot confirm this operation. Check connection and access.'}); }
+    }
     if (req.method === "GET" && url.pathname === "/entity") {
       try {
         const view = lib.entityBrief(root, url.searchParams.get("id"), { context: url.searchParams.get("context") || undefined, absoluteLinks: true });
@@ -267,7 +283,11 @@ function serve() {
       if (!statSync(path).isFile()) throw new Error("dir");
       res.writeHead(200, { ...HDR, "content-type": MIME[extname(path)] || "application/octet-stream" });
       // the page alone carries the token that lets it save a document; a copy opened from disk has none
-      if (path === join(home, "index.html") && req.method !== "HEAD") return res.end(readFileSync(path, "utf8").replace(EDIT_META, EDIT_META.replace('content=""', `content="${EDIT_TOKEN}"`)));
+      if (path === join(home, "index.html") && req.method !== "HEAD") {
+        const html=readFileSync(path,'utf8').replace(EDIT_META, EDIT_META.replace('content=""', `content="${EDIT_TOKEN}"`));
+        return res.end(connection(root) ? html.replace('<!-- live workspace -->',
+          '<meta name="live-workspace" content="1"><link rel="stylesheet" href="ui/workspace.css"><script defer src="ui/workspace.js"></script>') : html);
+      }
       res.end(req.method === "HEAD" ? undefined : readFileSync(path));
     } catch { json(res, 404, { ok: false, note: `not rendered yet: ${file}` }); }
   });

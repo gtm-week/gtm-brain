@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GTM Brain publication v1 for the inbound review handler",
+  "description": "Tenant and publisher come from the authenticated request. Empty externalActions forbids all provider writes. Validate registry bindings and grants separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "routineId",
+    "version",
+    "handler",
+    "trigger",
+    "input",
+    "result",
+    "audience",
+    "mode",
+    "mappingRevision",
+    "skillRevisions",
+    "requiredCapabilities",
+    "externalActions",
+    "policy",
+    "timing",
+    "handoffs"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "routineId": { "$ref": "#/$defs/id" },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "handler": { "const": "inbound.review.v1" },
+    "trigger": { "const": "signup.received" },
+    "input": { "const": "signup.v1" },
+    "result": { "const": "lead.decision.v1" },
+    "audience": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["sales", "revops", "gtm-engineering"]
+      }
+    },
+    "mode": { "const": "live" },
+    "mappingRevision": { "$ref": "#/$defs/revision" },
+    "skillRevisions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/revision" }
+    },
+    "requiredCapabilities": {
+      "type": "array",
+      "minItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["crm.read", "submissions.read", "enrichment.read", "campaigns.read"]
+      }
+    },
+    "externalActions": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offer",
+        "qualification",
+        "existingOwner",
+        "intakeQueue",
+        "fallbackOwner",
+        "onAmbiguous",
+        "sameOffer",
+        "otherOffer",
+        "onQualified",
+        "onOutsideCriteria"
+      ],
+      "properties": {
+        "offer": { "$ref": "#/$defs/id" },
+        "qualification": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "field", "minimum", "maxAgeHours"],
+              "properties": {
+                "kind": { "const": "score" },
+                "field": { "$ref": "#/$defs/id" },
+                "minimum": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "maxAgeHours": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8760
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "field", "acceptedValues", "maxAgeHours"],
+              "properties": {
+                "kind": { "const": "category" },
+                "field": { "$ref": "#/$defs/id" },
+                "acceptedValues": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "$ref": "#/$defs/id" }
+                },
+                "maxAgeHours": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8760
+                }
+              }
+            }
+          ]
+        },
+        "existingOwner": { "const": "preserve" },
+        "intakeQueue": { "$ref": "#/$defs/id" },
+        "fallbackOwner": { "$ref": "#/$defs/id" },
+        "onAmbiguous": { "const": "review" },
+        "sameOffer": { "const": "block-local-and-escalate" },
+        "otherOffer": { "const": "flag" },
+        "onQualified": { "const": "rep-follow-up" },
+        "onOutsideCriteria": { "const": "record-disposition" }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["routeWithinSeconds", "reviewWithinMinutes", "onDeadline"],
+      "properties": {
+        "routeWithinSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "reviewWithinMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "onDeadline": { "const": "escalate" }
+      }
+    },
+    "handoffs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["qualified", "uncertain", "outsideCriteria", "confirmedBooking"],
+      "properties": {
+        "qualified": { "const": "follow-up.requested.v1" },
+        "uncertain": { "const": "review.requested.v1" },
+        "outsideCriteria": { "const": "disposition.recorded.v1" },
+        "confirmedBooking": { "const": "meeting.confirmed.v1" }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[a-z][a-z0-9._-]*$"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9._-]*@[1-9][0-9]*$"
+    }
+  }
+}

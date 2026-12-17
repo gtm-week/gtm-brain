@@ -1,0 +1,347 @@
+.gb .rt {
+  container-type: inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.gb .rt-head,
+.gb .rt-tools,
+.gb .rt-foot,
+.gb .rt-summary,
+.gb .rt-tabs {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.gb .rt-head {
+  justify-content: space-between;
+  margin-bottom: 19px;
+}
+.gb .rt-head h1 {
+  margin: 0;
+}
+.gb .rt-summary {
+  margin: 0 0 17px;
+  gap: 6px 21px;
+  color: var(--gray);
+  font-size: 12px;
+}
+.gb .rt b {
+  font-weight: 550;
+}
+.gb .rt .rt-alert {
+  color: #915613;
+}
+.gb .rt .rt-muted {
+  color: var(--gray);
+}
+.gb .rt-tools {
+  margin-bottom: 14px;
+}
+.gb .rt-tools > small {
+  margin-left: auto;
+}
+.gb .rt-tools input {
+  width: 242px;
+}
+.gb .rt-tools button[aria-expanded='true'],
+.gb .rt-head button[aria-expanded='true'] {
+  background: #f5f6f7;
+}
+.gb .rt-tools label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--gray);
+}
+.gb .rt-tabs {
+  padding: 3px;
+  background: #f4f4f5;
+  gap: 2px;
+  border-radius: 8px;
+}
+.gb .rt-tabs button {
+  font-size: 12px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 6px 9px;
+  color: #545862;
+}
+.gb .rt-tabs button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  color: #1a1b1e;
+}
+.gb .rt-box,
+.gb .rt-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.gb .rt-panel {
+  padding: 17px 20px;
+  margin-bottom: 16px;
+  background: #fafafb;
+}
+.gb .rt-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 13px;
+}
+.gb .rt-filters label {
+  font-size: 12px;
+  color: var(--gray);
+}
+.gb .rt-filters select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  color: #282931;
+}
+.gb .rt-box > p {
+  padding: 18px;
+}
+.gb .rt table {
+  border: 0;
+  border-spacing: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+  font: inherit;
+  width: 100%;
+  color: inherit;
+  background: white;
+  margin: 0;
+}
+.gb .rt th,
+.gb .rt td {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 12px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.55;
+}
+.gb .rt th {
+  background: #fafafb;
+  font-size: 12px;
+  padding: 0;
+  color: #50545e;
+}
+.gb .rt th small {
+  font-size: 11px;
+  font-weight: 410;
+}
+.gb .rt tr:last-child td {
+  border: 0;
+}
+.gb .rt th:first-child {
+  width: 30%;
+}
+.gb .rt table[aria-label='Campaigns'] th:first-child {
+  width: 26%;
+}
+.gb .rt th button,
+.gb .rt-row button {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  justify-content: start;
+  width: 100%;
+  text-align: left;
+}
+.gb .rt th button {
+  font: inherit;
+  font-weight: 530;
+  min-height: 54px;
+  padding: 8px 12px;
+  gap: 3px;
+  white-space: nowrap;
+}
+.gb .rt th:first-child button {
+  padding-left: 35px;
+}
+.gb .rt th button:hover {
+  color: #151518;
+  background: #f2f3f5;
+}
+.gb .rt th svg {
+  width: 13px;
+}
+.gb .rt-row {
+  cursor: pointer;
+}
+.gb .rt-row:hover,
+.gb .rt-row[data-expanded='true'] {
+  background: #f9f9fb;
+}
+.gb .rt-row button svg {
+  color: #767a84;
+}
+.gb .rt-meter {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 550;
+}
+.gb .rt-meter i {
+  display: block;
+  width: 8px;
+  height: 10px;
+  border-radius: 2px;
+  background: #e4e6ea;
+}
+.gb .rt-meter i:last-child {
+  margin-right: 4px;
+}
+.gb .rt-meter .rt-filled {
+  background: #494e59;
+}
+.gb .rt-badge {
+  background: #f1f2f4;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 530;
+}
+.gb .rt-detail td {
+  background: #fafafb;
+  padding: 17px 28px 22px;
+}
+.gb .rt-detail .rt-head {
+  margin-bottom: 13px;
+}
+.gb .rt-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.gb .rt-columns h3 {
+  margin: 0 0 5px;
+}
+.gb .rt-columns * + h3 {
+  margin-top: 16px;
+}
+.gb .rt-columns button.gb-link {
+  font-size: 12px;
+  display: flex;
+  justify-content: start;
+  text-align: left;
+}
+.gb .rt-columns button.gb-link:hover {
+  text-decoration: underline;
+}
+.gb .rt-field {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.gb .rt-field b {
+  text-align: right;
+}
+.gb .rt-foot {
+  margin: 14px 0;
+}
+.gb .rt-foot small:first-child {
+  margin-right: auto;
+}
+.gb .rt-foot button {
+  padding: 6px;
+}
+@container (max-width:850px) {
+  .gb .rt table[aria-label='Campaigns'] :is(th button, td) {
+    padding-inline: 6px;
+  }
+  .gb .rt table[aria-label='Campaigns'] th button {
+    font-size: 11px;
+  }
+}
+@container (max-width:720px) {
+  .gb .rt table,
+  .gb .rt tbody {
+    display: block;
+  }
+  .gb .rt thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .gb .rt thead:focus-within {
+    position: static;
+    clip-path: none;
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: auto;
+  }
+  .gb .rt-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 15px;
+    border-bottom: 1px solid var(--line);
+  }
+  .gb .rt-row:last-child {
+    border: 0;
+  }
+  .gb .rt .rt-box .rt-row td {
+    border: 0;
+    padding: 0;
+    display: block;
+  }
+  .gb .rt-row td:first-child {
+    grid-column: 1/-1;
+  }
+  .gb .rt-row td:not(:first-child)::before {
+    content: attr(data-label);
+    font-size: 11px;
+    display: block;
+    color: var(--gray);
+    margin-bottom: 3px;
+  }
+  .gb .rt table[aria-label='Campaigns'] .rt-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gb .rt table[aria-label='Campaigns'] .rt-row td:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .gb .rt .rt-box .rt-detail td,
+  .gb .rt-detail {
+    display: block;
+  }
+  .gb .rt .rt-box .rt-detail td {
+    padding: 15px;
+  }
+  .gb .rt-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 17px;
+  }
+  .gb .rt-tools input {
+    width: 100%;
+  }
+  .gb .rt-tools > small {
+    margin-left: 0;
+  }
+  .gb .rt-tabs {
+    width: 100%;
+  }
+  .gb .rt-tools {
+    gap: 7px;
+  }
+  .gb .rt-summary {
+    gap: 3px 14px;
+  }
+}

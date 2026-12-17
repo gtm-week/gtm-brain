@@ -9,7 +9,9 @@
 set -eu
 R="$(cd "$(dirname "$0")/.." && pwd)"
 # the checkout's own git hooks: tests and the harness bench before a push to main
-git -C "$R" config core.hooksPath scripts/hooks
+if [ "$(git -C "$R" config --get core.hooksPath || true)" != "scripts/hooks" ]; then
+  git -C "$R" config core.hooksPath scripts/hooks
+fi
 if [ "${1:-}" = "--agy" ]; then
   AGY_DATA="${ANTIGRAVITY_APP_DATA_DIR:-$HOME/.gemini/antigravity-cli}"
   AGY_CFG="${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}"

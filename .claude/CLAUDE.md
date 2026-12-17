@@ -85,8 +85,8 @@ Everything that ships is under `plugins/gtm-brain/`. The layers, from the outsid
   direct edit of a protected file (a notes file, the company's interactions file, and `brain/admin.md` in
   a brain of layout 1 or 2) and keeps the edit in `.gtm-brain/manual-edits/protected/` (`work/` before layout 4).
 - **Dashboard**: `scripts/gtm-brain-render/render.mjs` builds `.gtm-brain/home/index.html` (`work/home/` before layout 4) from the brain
-  files; `server/dash.mjs` serves it on 127.0.0.1 with revision events; it is read-only except for the three guarded
-  writes named in AGENTS.md (a document save, the entity operations and the note operations). The React
+  files; `server/dash.mjs` serves it on 127.0.0.1 with revision events; the standalone editors save documents, entities and notes.
+  On enrolled devices, `POST /desk-action` also handles private reviews and permitted company actions. The React
   Overview is built from `frontend/dashboard/` into `scripts/gtm-brain-render/ui/` and committed, so
   users never run npm. The legacy HTML client remains as the fallback and hosts the evidence views.
 
